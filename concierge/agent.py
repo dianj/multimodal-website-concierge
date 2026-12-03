@@ -1,5 +1,6 @@
 """The agent: the tool-calling loop and chat-history helpers. The system prompt is in prompts.py."""
 import json
+import re
 
 from openai import OpenAI
 
@@ -11,6 +12,21 @@ from .registry import execute_tool_call
 from .tool_schemas import TOOLS_SCHEMA
 
 llm_client = OpenAI(base_url=LLM_BASE_URL, api_key="lm-studio", timeout=LLM_TIMEOUT_SECONDS)
+
+
+# Qwen 3.8 27B UD-Q3_K_XL sometimes writes a draft, a stray "</think>" and the answer again; LM Studio leaves all of
+# it in the content. Only the text after the last closing tag is the answer.
+_THINK_TAG = re.compile(r"</?think>")
+
+
+def strip_reasoning(text: str) -> str:
+    if not text or "think>" not in text:
+        return text
+    before, closing, after = text.rpartition("</think>")
+    if closing and not after.strip():
+        return strip_reasoning(before)   # a tag at the very end: the answer is before it
+    return _THINK_TAG.sub("", after).strip()
+
 
 def assistant_message_to_dict(msg) -> dict:
     """Convert an SDK message object to a plain dict that can be safely re-sent."""
@@ -84,6 +100,7 @@ def run_llm_turn(active_model: str, active_skills: list, turn_history: list, too
             tools=TOOLS_SCHEMA
         )
         msg = response.choices[0].message
+        msg.content = strip_reasoning(msg.content)
         if not msg.tool_calls:
             break
         turn_history.append(assistant_message_to_dict(msg))
