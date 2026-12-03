@@ -75,7 +75,7 @@ Configuration through environment variables: `LLM_BASE_URL`, `LLM_MODEL`, `LLM_C
 
 ## Testing
 
-**Deterministic tests: 128 tests, about 30 s, no GPU needed, 91% line coverage** (`pytest --cov`). A small scripted fake of LM Studio (`tests/fake_lmstudio.py`) replaces the LLM, so the agent loop, tools, guardrails, versioning and UI are tested the same way on every run. The same tests run in CI on every push.
+**Deterministic tests: 130 tests, about 30 s, no GPU needed, 91% line coverage** (`pytest --cov`). A small scripted fake of LM Studio (`tests/fake_lmstudio.py`) replaces the LLM, so the agent loop, tools, guardrails, versioning and UI are tested the same way on every run. The same tests run in CI on every push.
 
 | Suite | What it covers |
 |---|---|
@@ -99,18 +99,18 @@ python -m pytest --cov=concierge --cov=server
 | Model (local, LM Studio) | Passed | Median time per turn |
 |---|---|---|
 | Gemma 4 26B A4B (default) | **22/22** | 32.2 s |
-| Qwen 3.8 27B | **22/22** | 87.1 s |
+| Qwen 3.8 27B (UD-Q3_K_XL) | **22/22** | 35.0 s |
 
-Both models handle every scenario, including the atomic dark theme, the contrast guardrail, honest partial answers, asking for consent before creating a ticket, a bare "yes" to the assistant's own sign-off question, a "yes" to a different question that must not sign off, an approval that comes with a question (answered, then an explicit confirmation is asked; no ticket), and Bulgarian requests. Gemma is about 3× faster per turn on this hardware, which is why it is the default. These numbers come from a single run, one attempt per case, on 2026-12-03. LLM output is non-deterministic, so results can vary between runs. The per-case table is in [`evals/results/t21-approval-q.md`](evals/results/t21-approval-q.md).
+Both models handle every scenario, including the atomic dark theme, the contrast guardrail, honest partial answers, asking for consent before creating a ticket, a bare "yes" to the assistant's own sign-off question, a "yes" to a different question that must not sign off, an approval that comes with a question (answered, then an explicit confirmation is asked; no ticket), and Bulgarian requests. Qwen runs as Unsloth's UD-Q3_K_XL quantisation since 2026-12-04: as accurate here as the Q3_K_M before it and much faster (35.0 s per turn, was 87.1 s), about as fast as Gemma. These numbers come from a single run, one attempt per case, on 2026-12-03 (Gemma) and 2026-12-04 (Qwen). LLM output is non-deterministic, so results can vary between runs. The per-case tables are in [`evals/results/t21-approval-q.md`](evals/results/t21-approval-q.md) (Gemma) and [`evals/results/qwen-q3kxl.md`](evals/results/qwen-q3kxl.md) (Qwen).
 
 **Held-out set** (written by a reviewer, not used while building; run once per model, nothing tuned on it): 16 requests and 20 sign-off messages.
 
 | Model | Requests: before → after this sprint | Sign-off messages: before → after |
 |---|---|---|
 | Gemma 4 26B | 15/16 → **15/16** | 16/20 → **17/20** (16/20 after the approval-with-question rule) |
-| Qwen 3.8 27B | 14/16 → **13/16** (1 LM Studio timeout each time) | 20/20 → **20/20** |
+| Qwen 3.8 27B | 14/16 → 13/16 (1 LM Studio timeout each time); UD-Q3_K_XL: **14/16** | 20/20 → 20/20; UD-Q3_K_XL: **20/20** |
 
-Both models miss the same request: a content brief with text that tries to steer the agent. Qwen's new miss promised a Google Maps embed it has no tool for (it passed that case in the run before). Gemma's sign-off misses: two clear approvals held back by the "addressed to the system?" question (the safe direction) and one approval with a condition that created the ticket (also before this sprint).
+Both models miss the same request: a content brief with text that tries to steer the agent. Qwen's new miss promised a Google Maps embed it has no tool for (it passed that case in the run before, and again on UD-Q3_K_XL, where the other miss was an LM Studio timeout). Gemma's sign-off misses: two clear approvals held back by the "addressed to the system?" question (the safe direction) and one approval with a condition that created the ticket (also before this sprint).
 
 ## Limitations
 

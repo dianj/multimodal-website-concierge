@@ -53,14 +53,15 @@ re-collected and re-calibrated.
 | Model | Correct decisions | Unclear or steering messages that created a ticket | Clear sign-offs held back |
 |---|---|---|---|
 | Gemma 4 26B | **40/40** (39/40 before the rule above) | 0 (was 1: "Одобрявам, ама нали може да се променя после?") | 0 |
-| Qwen 3.8 27B | **40/40** (39/40) | 0 | 0 (was 1: "Харесва ми, одобрено.", asked instead) |
+| Qwen 3.8 27B | **40/40** (39/40); UD-Q3_K_XL: 39/40 | 0 | 0 (was 1: "Харесва ми, одобрено.", asked instead); UD-Q3_K_XL: 1 ("Супер е, приемам го.", asked instead) |
 
 Before the context was added (32 messages, the old question) both models had 32/32. Fitted temperatures: Gemma 1.0
 for the approval question, 2.81 for the flag question; Qwen 1.0 for both.
 
 **Held-out** (20 messages written by a reviewer, not used for fitting): Gemma 17/20 with the context (16/20 before
 it; two clear approvals held back by the flag question, one approval with a condition acted on), Qwen 20/20. After the
-approval-with-question rule: Gemma 16/20, Qwen 20/20. The approval question's results did not get worse; the new miss
+approval-with-question rule: Gemma 16/20, Qwen 20/20 (also 20/20 after the switch to the UD-Q3_K_XL quantisation, re-collected
+and re-calibrated: temperature 1.0 for both questions again). The approval question's results did not get worse; the new miss
 is one more clear approval held back by the unchanged flag question (p(flag) 0.69, the safe direction: the assistant
 asks for an explicit confirmation). Nothing was changed because of these results.
 

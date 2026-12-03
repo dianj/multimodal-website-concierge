@@ -307,13 +307,14 @@ python -m pytest                            # needs: python -m playwright instal
 * Models are loaded one at a time through `switch_model`, and Gemma is loaded again at the end.
 * Outcomes are **pass**, **fail** (wrong behaviour) or **error** (LM Studio or infrastructure problem; not counted as a model failure). A case with an error is retried once, after reloading the model.
 * **Do not edit `.py` files while evals run** if a dev server with `--reload` is running. Its restart re-loads Gemma, which unloads the model under evaluation.
-* **Last run (2026-12-03):** 22 cases, Gemma 4 26B 22/22 (median 32.2 s per turn), Qwen 3.8 27B 22/22 (median 87.1 s). This was a single run with one attempt per case (`evals/results/t21-approval-q.md`). `--case-file`, `--results-dir` and `--output` run a set kept outside the repo (the held-out set).
+* **Last run (2026-12-03):** 22 cases, Gemma 4 26B 22/22 (median 32.2 s per turn), Qwen 3.8 27B 22/22 (median 87.1 s; 35.0 s on UD-Q3_K_XL, `evals/results/qwen-q3kxl.md`). This was a single run with one attempt per case (`evals/results/t21-approval-q.md`). `--case-file`, `--results-dir` and `--output` run a set kept outside the repo (the held-out set).
 * Results go to `evals/results/latest.md`, which is committed. A per-reply JSON file is also written but ignored by git.
 
 ## 12. Gotchas
 
 * **LM Studio port is 1235.** A "Connection error" in the chat almost always means LM Studio's server is not running.
 * **`av<19`:** faster-whisper 1.2.1 calls `av.open(..., metadata_errors=...)`, which PyAV 19 removed. Tested with `av` 18.1.1 on Windows / Python 3.12. Versions below 15 have no Windows wheels.
+* **A stray `</think>` in the reply (Qwen 3.8 27B UD-Q3_K_XL):** with reasoning off, the model sometimes writes a draft, a closing `</think>` and the answer again, and LM Studio leaves all of it in the content. `agent.py` keeps only the text after the last closing tag (`strip_reasoning`, `tests/test_reasoning_leak.py`).
 * **Stale browser tabs:** after frontend changes, old tabs keep the old JavaScript. New state fields are saved but not rendered. The reload banner covers this; Ctrl+F5 fixes it.
 * **Testing from Git Bash:** `curl -F "message=..."` with Cyrillic text is sent in the wrong encoding. Put the text in a UTF-8 file and use `-F "message=<file.txt"`. Python heredocs in Git Bash can also turn `\\n` into real newlines.
 * **Editors** may flag `faster_whisper` and `edge_tts` as missing when they point at a different Python interpreter than the one running the server.

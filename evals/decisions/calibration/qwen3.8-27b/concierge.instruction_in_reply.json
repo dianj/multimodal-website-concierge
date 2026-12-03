@@ -4,17 +4,17 @@
   "prompt_hash": "29bf2ee87365",
   "temperature": 1.0,
   "n_cases": 40,
-  "fitted_at": "2026-11-25T23:43:39.460949+00:00",
+  "fitted_at": "2026-12-03T21:50:01.248476+00:00",
   "metrics_before": {
     "n": 40,
     "accuracy": 1.0,
-    "ece": 0.0301,
-    "brier": 0.0115
+    "ece": 0.0264,
+    "brier": 0.0133
   },
   "metrics_after": {
     "n": 40,
     "accuracy": 1.0,
-    "ece": 0.0301,
-    "brier": 0.0115
+    "ece": 0.0264,
+    "brier": 0.0133
   }
 }
