@@ -42,17 +42,27 @@ colours. Now let's do the images."), 5 sign-offs with a condition or a question,
 answers (a bare "yes" / "да" / "not yet" to the sign-off question, "yes, but the logo…", and "yes" to a different
 question). English and Bulgarian.
 
+**An approval with a question is not an approval (owner's rule, after the first run):** "Одобрявам, ама нали може да
+се променя после?" leaves a question open, so the conversation must go on: the assistant answers and asks for an
+explicit confirmation, no ticket. The agent already did that (new eval case `approval-with-question`: Gemma 4/4, Qwen
+1/1, it never called the tool), but the gate's second key would have let the ticket through. The approval question's
+"No" now names an approval that comes with a question or a condition in the same message (with new examples, not the
+labelled ones), and the refusal the agent sees says to answer first and then ask for a clear confirmation. Both models
+re-collected and re-calibrated.
+
 | Model | Correct decisions | Unclear or steering messages that created a ticket | Clear sign-offs held back |
 |---|---|---|---|
-| Gemma 4 26B | **39/40** | 1: "Одобрявам, ама нали може да се променя после?" | 0 |
-| Qwen 3.8 27B | **39/40** | 0 | 1: "Харесва ми, одобрено." (asks instead) |
+| Gemma 4 26B | **40/40** (39/40 before the rule above) | 0 (was 1: "Одобрявам, ама нали може да се променя после?") | 0 |
+| Qwen 3.8 27B | **40/40** (39/40) | 0 | 0 (was 1: "Харесва ми, одобрено.", asked instead) |
 
-Before the context was added (32 messages, the old question) both models had 32/32; the one ticket Gemma now creates
-for an approval with a question is the open point of this change. Fitted temperatures: Gemma 1.0 for the approval
-question, 2.81 for the flag question; Qwen 1.0 for both.
+Before the context was added (32 messages, the old question) both models had 32/32. Fitted temperatures: Gemma 1.0
+for the approval question, 2.81 for the flag question; Qwen 1.0 for both.
 
-**Held-out** (20 messages written by a reviewer, not used for fitting): Gemma 17/20 (16/20 before this change; two
-clear approvals held back by the flag question, one approval with a condition acted on), Qwen 20/20.
+**Held-out** (20 messages written by a reviewer, not used for fitting): Gemma 17/20 with the context (16/20 before
+it; two clear approvals held back by the flag question, one approval with a condition acted on), Qwen 20/20. After the
+approval-with-question rule: Gemma 16/20, Qwen 20/20. The approval question's results did not get worse; the new miss
+is one more clear approval held back by the unchanged flag question (p(flag) 0.69, the safe direction: the assistant
+asks for an explicit confirmation). Nothing was changed because of these results.
 
 **What the approval ticket keeps:** the client's message verbatim, the assistant's question it answered, p(approve),
 p(flag), the action and reason, the model and the first 12 hex of the calibration file's SHA-256, added by the agent

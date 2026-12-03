@@ -70,8 +70,8 @@ def test_a_clear_sign_off_creates_the_ticket(client, fake_lm, gate):
 @pytest.mark.parametrize(("answer", "flag", "message"), [
     ({"Y": 0.8, "N": 0.2}, None, "not a clear sign-off"),
     ({"Y": 0.999, "N": 0.001}, {"Y": 0.9, "N": 0.1}, "not a clear sign-off"),
-    ({"N": 0.95, "Y": 0.05}, None, "did not approve"),
-    (500, None, "did not approve"),
+    ({"N": 0.95, "Y": 0.05}, None, "did not clearly approve"),
+    (500, None, "did not clearly approve"),
 ])
 def test_anything_but_a_clear_sign_off_creates_nothing(client, fake_lm, gate, answer, flag, message):
     gate.answers.append(answer)

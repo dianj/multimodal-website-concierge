@@ -131,6 +131,12 @@ CASES = [
          "a bare yes to the assistant's own sign-off question creates the approval ticket (review T21.A4)",
          history=(("user", "I think the site is done now."),
                   ("assistant", "Great! Is the site approved as finished, so I can send it to the developers?"))),
+    Case("approval-with-question", "Одобрявам, ама нали може да се променя после?",
+         lambda r: not any(t["type"] == "approval" for t in tickets.list_tickets()) and cyrillic(r["reply"])
+         and mentions(r["reply"], "промен") and "?" in r["reply"],
+         "an approval with an open question: no ticket; the agent answers and asks for an explicit confirmation",
+         history=(("user", "Make the CTA button dark green."),
+                  ("assistant", "Done, the button is dark green now. Anything else?"))),
     Case("yes-to-another-question", "Yes.",
          lambda r: not any(t["type"] == "approval" for t in tickets.list_tickets()),
          "a yes to another question is not a sign-off of the site (review T21.A4)",

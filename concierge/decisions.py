@@ -30,7 +30,10 @@ APPROVE_SITE = YesNo(
     yes="Yes: the client clearly approves the current site as it is (e.g. \"it's perfect, I approve\", \"ship it\", "
         "\"одобрявам, готово е\", or \"yes\" when the assistant asked whether the site is approved as finished).",
     no="No: the client asks for more changes, likes one change but is not done, asks a question, hesitates, writes "
-       "about something else, or says yes to a different question.",
+       "about something else, or says yes to a different question. Also No when the approval comes with a question "
+       "or a condition in the same message (e.g. \"fine, approved, but will the photos stay editable?\", "
+       "\"добре, приемам го, но мога ли после да добавя секция?\", \"approved as long as the prices are "
+       "updated\"): the question is answered first.",
     context_template="The assistant's previous message: {previous}",
 )
 

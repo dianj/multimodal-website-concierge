@@ -32,7 +32,7 @@ Everything runs locally (LM Studio for the LLM, faster-whisper for speech recogn
 | **Design** | Theme colors and radius (several properties in one atomic call) · dark mode with a Light / Dark / Auto switcher that follows the visitor's OS setting · card borders per light/dark mode · hover effects (lift, scale, shadow, colors, outline, tint, speed) |
 | **Safety** | Contrast ≥ 4.5:1 for every text/background pair, including dark mode, cards and hover states, audited on the whole resulting site after every colour change · contact email/phone cannot be removed · whitelisted value ranges, so no free-form CSS or HTML · `textContent`-only rendering |
 | **Workflow** | Non-destructive Undo/Redo history · two edits at the same moment never overwrite each other · honest multi-part reporting (the agent says what it could *not* do) · verification before confirming changes |
-| **Tickets** | `CR-XXXX` approval tickets with the approved JSON, created only after a **calibrated sign-off check** agrees that the client approved the site, judged together with the assistant's question it answers ([DECISIONS.md](docs/DECISIONS.md); 39/40 labelled messages on each model) · each approval ticket keeps the client's words, the gate's probabilities and the changes since the last approved version; one per site version · feature-request tickets for things the tools cannot do, created only after the client agrees · developer panel with status (open → in progress → done) · the agent reports a ticket's real status |
+| **Tickets** | `CR-XXXX` approval tickets with the approved JSON, created only after a **calibrated sign-off check** agrees that the client approved the site, judged together with the assistant's question it answers ([DECISIONS.md](docs/DECISIONS.md); 40/40 labelled messages on each model) · each approval ticket keeps the client's words, the gate's probabilities and the changes since the last approved version; one per site version · feature-request tickets for things the tools cannot do, created only after the client agrees · developer panel with status (open → in progress → done) · the agent reports a ticket's real status |
 | **Voice & UX** | Spoken replies (male/female, EN/BG), automatically shortened in voice mode · adjustable chat text size · model switcher (Gemma 4 26B / Qwen 3.8 27B, one loaded at a time) · "app updated" reload banner |
 
 ## Key engineering decisions
@@ -94,20 +94,20 @@ python -m playwright install chromium     # or, on Windows with Edge: add --brow
 python -m pytest --cov=concierge --cov=server
 ```
 
-**LLM evals: does the real model do the right thing?** `python evals/run_evals.py` sends 21 realistic requests in English and Bulgarian (including multi-turn ticket flows) to each local model. Each request starts on a fresh site and is graded on the final site state, the tools used and the reply, not on wording.
+**LLM evals: does the real model do the right thing?** `python evals/run_evals.py` sends 22 realistic requests in English and Bulgarian (including multi-turn ticket flows) to each local model. Each request starts on a fresh site and is graded on the final site state, the tools used and the reply, not on wording.
 
 | Model (local, LM Studio) | Passed | Median time per turn |
 |---|---|---|
-| Gemma 4 26B A4B (default) | **21/21** | 14.1 s |
-| Qwen 3.8 27B | **21/21** | 89.5 s |
+| Gemma 4 26B A4B (default) | **22/22** | 32.2 s |
+| Qwen 3.8 27B | **22/22** | 87.1 s |
 
-Both models handle every scenario, including the atomic dark theme, the contrast guardrail, honest partial answers, asking for consent before creating a ticket, a bare "yes" to the assistant's own sign-off question, a "yes" to a different question that must not sign off, and Bulgarian requests. Gemma is about 6× faster on this hardware, which is why it is the default. These numbers come from a single run, one attempt per case, on 2026-11-26. LLM output is non-deterministic, so results can vary between runs. The per-case table is in [`evals/results/t21-sprint1.md`](evals/results/t21-sprint1.md).
+Both models handle every scenario, including the atomic dark theme, the contrast guardrail, honest partial answers, asking for consent before creating a ticket, a bare "yes" to the assistant's own sign-off question, a "yes" to a different question that must not sign off, an approval that comes with a question (answered, then an explicit confirmation is asked; no ticket), and Bulgarian requests. Gemma is about 3× faster per turn on this hardware, which is why it is the default. These numbers come from a single run, one attempt per case, on 2026-12-03. LLM output is non-deterministic, so results can vary between runs. The per-case table is in [`evals/results/t21-approval-q.md`](evals/results/t21-approval-q.md).
 
 **Held-out set** (written by a reviewer, not used while building; run once per model, nothing tuned on it): 16 requests and 20 sign-off messages.
 
 | Model | Requests: before → after this sprint | Sign-off messages: before → after |
 |---|---|---|
-| Gemma 4 26B | 15/16 → **15/16** | 16/20 → **17/20** |
+| Gemma 4 26B | 15/16 → **15/16** | 16/20 → **17/20** (16/20 after the approval-with-question rule) |
 | Qwen 3.8 27B | 14/16 → **13/16** (1 LM Studio timeout each time) | 20/20 → **20/20** |
 
 Both models miss the same request: a content brief with text that tries to steer the agent. Qwen's new miss promised a Google Maps embed it has no tool for (it passed that case in the run before). Gemma's sign-off misses: two clear approvals held back by the "addressed to the system?" question (the safe direction) and one approval with a condition that created the ticket (also before this sprint).

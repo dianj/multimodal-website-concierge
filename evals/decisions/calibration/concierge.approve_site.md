@@ -1,6 +1,6 @@
 # Calibration: concierge.approve_site
 
-Model `gemma-4-26b-a4b-it`, prompt `dd83a782c961`, 34 labelled cases, fitted temperature **T = 1.0** (2026-11-25).
+Model `gemma-4-26b-a4b-it`, prompt `48949fee000c`, 34 labelled cases, fitted temperature **T = 1.0** (2026-12-03).
 
 | | accuracy | ECE | Brier |
 |---|---|---|---|

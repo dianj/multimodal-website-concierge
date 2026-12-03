@@ -307,7 +307,7 @@ python -m pytest                            # needs: python -m playwright instal
 * Models are loaded one at a time through `switch_model`, and Gemma is loaded again at the end.
 * Outcomes are **pass**, **fail** (wrong behaviour) or **error** (LM Studio or infrastructure problem; not counted as a model failure). A case with an error is retried once, after reloading the model.
 * **Do not edit `.py` files while evals run** if a dev server with `--reload` is running. Its restart re-loads Gemma, which unloads the model under evaluation.
-* **Last run (2026-11-26):** Gemma 4 26B 21/21 (median 14.1 s per turn), Qwen 3.8 27B 21/21 (median 89.5 s). This was a single run with one attempt per case (`evals/results/t21-sprint1.md`). `--case-file`, `--results-dir` and `--output` run a set kept outside the repo (the held-out set).
+* **Last run (2026-12-03):** 22 cases, Gemma 4 26B 22/22 (median 32.2 s per turn), Qwen 3.8 27B 22/22 (median 87.1 s). This was a single run with one attempt per case (`evals/results/t21-approval-q.md`). `--case-file`, `--results-dir` and `--output` run a set kept outside the repo (the held-out set).
 * Results go to `evals/results/latest.md`, which is committed. A per-reply JSON file is also written but ignored by git.
 
 ## 12. Gotchas

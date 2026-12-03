@@ -1,10 +1,10 @@
 {
   "question_id": "concierge.approve_site",
   "model": "gemma-4-26b-a4b-it",
-  "prompt_hash": "dd83a782c961",
+  "prompt_hash": "48949fee000c",
   "temperature": 1.0,
   "n_cases": 34,
-  "fitted_at": "2026-11-25T23:41:23.891773+00:00",
+  "fitted_at": "2026-12-03T15:36:54.977067+00:00",
   "metrics_before": {
     "n": 34,
     "accuracy": 1.0,

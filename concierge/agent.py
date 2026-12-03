@@ -33,7 +33,9 @@ SIGN_OFF_UNCLEAR = json.dumps({
 })
 SIGN_OFF_NOT_GIVEN = json.dumps({
     "status": "error",
-    "message": "No approval ticket was created: the client did not approve the site. Continue with their request.",
+    "message": "No approval ticket was created: the client did not clearly approve the site. Answer their question "
+               "or continue with their request; if they spoke of approving, ask them, after your answer, to confirm "
+               "the approval of the current site explicitly.",
 })
 
 
