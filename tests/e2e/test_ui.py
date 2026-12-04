@@ -246,3 +246,29 @@ def test_the_hero_image_has_the_alt_text_the_client_gave(page: Page, app_url, fa
     expect(page.locator("#siteRoot img").first).to_have_attribute("alt", "")     # decorative by default
     send(page, "Use the team photo")
     expect(page.locator("#siteRoot img").first).to_have_attribute("alt", "Our team at work")
+
+
+# --- Export of an approved version (review T21.C1) ------------------------------------
+
+def test_an_approved_version_downloads_and_opens_on_its_own(page: Page, app_url, fake_lm, tmp_path):
+    tickets.create_approval_ticket("Client approved the site")
+    tickets.create_support_ticket("Newsletter form", "Add a newsletter form.", "No tool can add forms.")
+    open_app(page, app_url)
+    page.get_by_role("button", name="Tickets").click()
+    expect(page.locator(".ticket-card", has_text="Newsletter form").get_by_role("link")).to_have_count(0)
+    link = page.locator(".ticket-card", has_text="Approved").get_by_role("link", name="Download site v1 (HTML)")
+    with page.expect_download() as download_info:
+        link.click()
+    download = download_info.value
+    assert download.suggested_filename == "website-v1.html"
+
+    site = page.context.new_page()
+    requests = []
+    site.on("request", lambda request: requests.append(request.url))
+    saved = tmp_path / download.suggested_filename   # under its own name, so it opens as HTML
+    download.save_as(saved)
+    site.goto(saved.as_uri())
+    expect(site.locator("#siteRoot h1")).to_have_text("Modern Digital Solutions for Your Business")
+    expect(site.locator(".service-card")).not_to_have_count(0)
+    assert not [url for url in requests if url.startswith(app_url)]   # nothing loaded from the app
+    assert_no_axe_violations(site)

@@ -16,9 +16,10 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, File, Form, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, JSONResponse, Response
+from fastapi.staticfiles import StaticFiles
 from openai import APIConnectionError, APITimeoutError
 
-from concierge import agent, lmstudio, ratelimit
+from concierge import agent, export, lmstudio, ratelimit
 from concierge.agent import compact_history, run_llm_turn, strip_images_from_history, trim_history
 from concierge.config import (
     ALLOWED_MODELS,
@@ -34,6 +35,7 @@ from concierge.config import (
     MAX_SKILL_BYTES,
     MAX_TEXT_BYTES,
     MAX_TTS_CHARS,
+    UI_DIR,
     WHISPER_MODEL_SIZE,
 )
 from concierge.db import get_latest_state, init_db
@@ -53,6 +55,8 @@ async def lifespan(_app: FastAPI):
     yield
 
 app = FastAPI(title="Multimodal AI Website Maintenance Concierge", lifespan=lifespan)
+# The client site's renderer and styles (ui/site.js, ui/site.css), shared with exported versions.
+app.mount("/ui", StaticFiles(directory=UI_DIR), name="ui")
 
 # Chat sessions (history and active Skills) are kept in memory, keyed by a cookie; at most MAX_SESSIONS, the least
 # recently used is dropped first (review T21.A6). active_skills: {file name: text}; the same name replaces it.
@@ -133,8 +137,9 @@ async def serve_ui():
         return f.read().replace("__APP_BUILD__", app_build())
 
 def app_build() -> str:
-    """Identifier of the current frontend version (changes whenever index.html is edited)."""
-    return str(int(os.path.getmtime(INDEX_PATH)))
+    """Identifier of the current frontend version (changes whenever index.html or a file in ui/ is edited)."""
+    paths = [INDEX_PATH] + [os.path.join(UI_DIR, name) for name in os.listdir(UI_DIR)]
+    return str(int(max(os.path.getmtime(path) for path in paths)))
 
 @app.get("/api/state")
 async def api_state(request: Request):
@@ -175,6 +180,18 @@ async def api_undo():
     res = json.loads(rollback_version())
     ver_id, state = get_latest_state()
     return JSONResponse({"result": res, "version": ver_id, "state": state, "app_build": app_build()})
+
+@app.get("/api/versions/{version_id}/export")
+def api_export_version(version_id: int):
+    """An approved version as one self-contained HTML page (review T21.C1); other versions are refused."""
+    try:
+        page = export.export_html(version_id)
+    except LookupError:
+        return JSONResponse({"status": "error", "message": f"Version v{version_id} does not exist."}, status_code=404)
+    except export.NotApproved:
+        return JSONResponse({"status": "error", "message": f"Version v{version_id} has not been approved by the client "
+                                                          "(no approval ticket, or it was rejected)."}, status_code=409)
+    return HTMLResponse(page, headers={"Content-Disposition": f'attachment; filename="website-v{version_id}.html"'})
 
 @app.get("/api/health")
 def api_health():
