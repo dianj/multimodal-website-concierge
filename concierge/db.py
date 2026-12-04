@@ -3,9 +3,8 @@ import json
 import sqlite3
 from contextlib import contextmanager
 from contextvars import ContextVar
-from datetime import datetime
 
-from . import config
+from . import clock, config
 from .site_state import DEFAULT_SITE_STATE, upgrade_state
 
 # Version status values: 0 = active history, 1 = undone (available for redo), 2 = discarded redo branch
@@ -82,7 +81,7 @@ def ensure_baseline(conn, site_id: str):
     if conn.execute("SELECT 1 FROM site_versions WHERE site_id = ? LIMIT 1", (site_id,)).fetchone() is None:
         conn.execute(
             "INSERT INTO site_versions (timestamp, change_summary, state_json, site_id) VALUES (?, ?, ?, ?)",
-            (datetime.now().isoformat(), "Initial website baseline", json.dumps(DEFAULT_SITE_STATE), site_id)
+            (clock.now().isoformat(), "Initial website baseline", json.dumps(DEFAULT_SITE_STATE), site_id)
         )
 
 def get_latest_state():
@@ -142,6 +141,6 @@ def save_new_state(new_state: dict, summary: str, parent: int | None = None):
                      (STATUS_DISCARDED, STATUS_UNDONE, current_site()))
         cur = conn.execute(
             "INSERT INTO site_versions (timestamp, change_summary, state_json, site_id) VALUES (?, ?, ?, ?)",
-            (datetime.now().isoformat(), summary, json.dumps(new_state), current_site())
+            (clock.now().isoformat(), summary, json.dumps(new_state), current_site())
         )
         return cur.lastrowid

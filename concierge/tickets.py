@@ -2,8 +2,8 @@
 import json
 import re
 import sqlite3
-from datetime import datetime
 
+from . import clock
 from .db import connect, current_site, get_latest_state, get_state
 from .site_state import normalize_text
 
@@ -19,7 +19,7 @@ def ticket_code(ticket_id: int) -> str:
 
 def insert_ticket(ticket_type: str, title: str, details: str, priority: str, version_id: int, markdown: str,
                   evidence: dict | None = None) -> int:
-    now = datetime.now().isoformat()
+    now = clock.now().isoformat()
     conn = connect()
     cur = conn.cursor()
     cur.execute(
@@ -63,7 +63,7 @@ def set_ticket_status(ticket_id: int, status: str) -> bool:
     conn = connect()
     cur = conn.execute(
         "UPDATE change_tickets SET status = ?, updated_at = ? WHERE ticket_id = ? AND site_id = ?",
-        (status, datetime.now().isoformat(), ticket_id, current_site())
+        (status, clock.now().isoformat(), ticket_id, current_site())
     )
     conn.commit()
     conn.close()
@@ -124,7 +124,7 @@ def create_approval_ticket(summary_notes: str, evidence: dict | None = None):
     summary = normalize_text(str(summary_notes), True)[:2000]
     ticket_md = (
         f"# Approved Client Change Request (Version v{ver_id})\n\n"
-        f"**Date:** {datetime.now().strftime('%Y-%m-%d %H:%M')}\n**Summary:** {summary}\n\n"
+        f"**Date:** {clock.now().strftime('%Y-%m-%d %H:%M')}\n**Summary:** {summary}\n\n"
         + (evidence_markdown(evidence) + "\n" if evidence else "")
         + changes_md + "\n"
         f"```json\n{json.dumps(state, indent=2, ensure_ascii=False)}\n```"
@@ -154,7 +154,7 @@ def create_support_ticket(title: str, client_request: str, reason: str, ticket_t
         details += f"\n\nAlready done by the assistant: {partial}"
     label = "Feature Request" if ticket_type == "feature_request" else "Support Request"
     ticket_md = (
-        f"# {label}: {title}\n\n**Date:** {datetime.now().strftime('%Y-%m-%d %H:%M')} · **Priority:** {priority} · "
+        f"# {label}: {title}\n\n**Date:** {clock.now().strftime('%Y-%m-%d %H:%M')} · **Priority:** {priority} · "
         f"**Site version:** v{ver_id}\n\n## Client request\n{client_request}\n\n"
         f"## Why the assistant could not do it\n{reason}\n"
         + (f"\n## Already done by the assistant\n{partial}\n" if partial else "")

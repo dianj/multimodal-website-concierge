@@ -62,6 +62,8 @@ DB_PATH = os.environ.get("WEBSITE_DB_PATH", os.path.join(BASE_DIR, "website_cms.
 # Every version and ticket belongs to one site (review T21.C2); the demo edits this one. Rows saved before site ids
 # existed belong to "default".
 SITE_ID = os.environ.get("SITE_ID", "default")
+# Fixed "now" (ISO 8601) for recorded evals: ticket times reach the model (concierge/clock.py). Unset = real time.
+FROZEN_NOW = os.environ.get("FROZEN_NOW") or None
 INDEX_PATH = os.path.join(BASE_DIR, "index.html")
 # The client site's renderer and styles: served to the preview and inlined into an exported version.
 UI_DIR = os.path.join(BASE_DIR, "ui")
