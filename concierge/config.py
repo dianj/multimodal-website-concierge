@@ -32,6 +32,8 @@ TTS_VOICES = {
 }
 DEFAULT_VOICE_GENDER = "male"
 MAX_AUDIO_BYTES = 15 * 1024 * 1024
+# Longer recordings are refused after decoding: 15 MB of Opus is about an hour of speech for CPU Whisper (T25.S6).
+MAX_AUDIO_SECONDS = int(os.environ.get("MAX_AUDIO_SECONDS", "60"))
 MAX_TTS_CHARS = 1500
 TTS_ATTEMPT_TIMEOUT = 15
 MAX_BRIEF_TTS_CHARS = 500
@@ -64,6 +66,9 @@ MAX_HISTORY_TURNS = 12  # user turns kept in the chat history (older ones are dr
 MAX_SKILL_BYTES = 20 * 1024
 MAX_TEXT_BYTES = 2 * 1024 * 1024
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
+# Screenshots are scaled down to this longest side before they go to the model (fewer image tokens, same detail
+# a vision model can use).
+MAX_IMAGE_SIDE = 1568
 # Sessions and request limits (review T21.A6, T25.S5)
 MAX_SESSIONS = 200
 CHAT_PER_MINUTE = int(os.environ.get("CHAT_PER_MINUTE", "60"))  # chat requests per minute and client address

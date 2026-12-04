@@ -69,7 +69,7 @@ def test_screenshot_is_sent_once_then_replaced_in_history(client, fake_lm):
 def test_llm_outage_does_not_corrupt_the_session(client, fake_lm, srv):
     fake_lm.fail_count = agent.llm_client.max_retries + 1  # fail the first try and every automatic retry
     data = chat(client, "first")
-    assert "Error" in data["reply"]
+    assert "Nothing was changed" in data["reply"]  # a plain line, no exception text (T25.S12)
     fake_lm.script(reply="Back online.")
     assert chat(client, "second")["reply"] == "Back online."
     history = next(iter(srv.sessions.values()))["chat_history"]

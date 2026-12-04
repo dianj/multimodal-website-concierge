@@ -27,6 +27,7 @@ from concierge.config import (
     INDEX_PATH,
     LLM_BASE_URL,
     MAX_AUDIO_BYTES,
+    MAX_AUDIO_SECONDS,
     MAX_BRIEF_TTS_CHARS,
     MAX_IMAGE_BYTES,
     MAX_SESSIONS,
@@ -35,10 +36,11 @@ from concierge.config import (
     MAX_TTS_CHARS,
 )
 from concierge.db import get_latest_state, init_db
+from concierge.images import downscale_image
 from concierge.lmstudio import ensure_default_model_on_startup, list_available_models, model_state, switch_model
 from concierge.tickets import TICKET_STATUSES, get_ticket, list_tickets, parse_ticket_id, set_ticket_status
 from concierge.tools import redo_version, rollback_version
-from concierge.voice import clean_for_speech, synthesize_speech, transcribe_audio, trim_to_sentences
+from concierge.voice import AudioTooLong, clean_for_speech, synthesize_speech, transcribe_audio, trim_to_sentences
 
 log = logging.getLogger("concierge.server")
 
@@ -99,8 +101,14 @@ async def api_transcribe(audio: UploadFile = File(...)):
         tmp.write(raw)
         tmp.close()
         text, language = await run_in_threadpool(transcribe_audio, tmp.name)
-    except Exception as e:
-        return JSONResponse({"status": "error", "message": f"Speech recognition failed: {e}"}, status_code=500)
+    except AudioTooLong:
+        return JSONResponse({"status": "error", "message": f"The recording is too long. Please keep it under "
+                                                          f"{MAX_AUDIO_SECONDS} seconds."}, status_code=413)
+    except Exception:
+        # The exception text stays in the server log; the user gets a plain line (T25.S12).
+        log.exception("Speech recognition failed")
+        return JSONResponse({"status": "error", "message": "Speech recognition failed. Please try again or type "
+                                                          "your request."}, status_code=500)
     finally:
         os.remove(tmp.name)
     return JSONResponse({"status": "success", "text": text, "language": language})
@@ -271,8 +279,9 @@ async def chat_turn(session_id: str, session: dict, message: str, attachment_typ
         extension = os.path.splitext(fname)[1]
 
         if attachment_type != "skill" and extension in IMAGE_TYPES:
-            mime = IMAGE_TYPES[extension]
-            b64 = base64.b64encode(raw_bytes).decode("utf-8")
+            # Scaled down first: a 4K screenshot costs many image tokens and adds no detail the model can use.
+            image_bytes, mime = await run_in_threadpool(downscale_image, raw_bytes, IMAGE_TYPES[extension])
+            b64 = base64.b64encode(image_bytes).decode("utf-8")
             user_content_blocks.append({
                 "type": "image_url",
                 "image_url": {"url": f"data:{mime};base64,{b64}"}
@@ -333,8 +342,10 @@ async def chat_turn(session_id: str, session: dict, message: str, attachment_typ
             f"Cannot reach LM Studio at {LLM_BASE_URL}. Make sure LM Studio is running, "
             f"the model '{active_model}' is loaded, and the local server is started (Developer tab -> Start Server)."
         )
-    except Exception as e:
-        bot_reply = f"Error communicating with local LM Studio model: {str(e)}"
+    except Exception:
+        # The exception text stays in the server log with the session id; the user gets a plain line (T25.S12).
+        log.exception("Chat turn failed, session=%s", session_id[:8])
+        bot_reply = "Something went wrong on our side while working on this. Nothing was changed; please try again."
         if skill_loaded:
             bot_reply += f"\n(The Skill file '{skill_loaded}' is still active.)"
 

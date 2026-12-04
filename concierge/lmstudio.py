@@ -1,10 +1,13 @@
 """LM Studio model management through its REST API (list, load, unload, switch)."""
 import json
+import logging
 import threading
 import urllib.error
 import urllib.request
 
 from .config import ALLOWED_MODELS, LMSTUDIO_ROOT, LOAD_CONTEXT_LENGTH, MODEL_LOAD_TIMEOUT, MODEL_NAME
+
+log = logging.getLogger("concierge.lmstudio")
 
 # The hardware fits only one model in memory, so the active model is global (not per session):
 # switching unloads the current model in LM Studio and then loads the selected one.
@@ -70,14 +73,18 @@ def switch_model(target: str):
             activate_model(target)
             model_state["active"] = target
             return {"status": "success", "active": target}
-        except Exception as e:
-            model_state["error"] = str(e)
+        except Exception:
+            # LM Studio's error text (URLs, driver messages) stays in the server log (T25.S12).
+            log.exception("Loading model %s failed", target)
+            model_state["error"] = f"Could not load '{target}'."
             try:
                 activate_model(previous)
                 restored = f" Restored '{previous}'."
-            except Exception as restore_error:
-                restored = f" Could not restore '{previous}': {restore_error}"
-            return {"status": "error", "message": f"{e}{restored}", "active": previous}
+            except Exception:
+                log.exception("Restoring model %s failed", previous)
+                restored = f" Could not restore '{previous}' either."
+            return {"status": "error", "active": previous,
+                    "message": f"Could not load '{target}' (details in the server log).{restored}"}
         finally:
             model_state.update(switching=False, target=None)
 
