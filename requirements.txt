@@ -2,7 +2,7 @@
 fastapi>=0.165,<1
 uvicorn>=0.54,<1
 python-multipart>=0.0.34,<0.1
-openai>=3.57,<4
+openai>=3.61.0,<4
 faster-whisper>=1.2.1,<2
 av<19  # faster-whisper 1.2.x passes metadata_errors, removed in PyAV 19
 pillow>=12,<14  # screenshots are scaled down before they go to the model
