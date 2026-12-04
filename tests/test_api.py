@@ -115,3 +115,26 @@ def test_page_carries_the_build_id(client, srv):
     html = client.get("/").text
     assert f"PAGE_BUILD = '{srv.app_build()}'" in html
     assert client.get("/api/state").json()["app_build"] == srv.app_build()
+
+
+def test_health_reports_the_model_the_database_and_voice(client, fake_lm, monkeypatch):
+    """T25.S2: the Docker healthcheck and CI call /api/health; it answers without the model's help."""
+    data = client.get("/api/health").json()
+    assert data["status"] == "ok"
+    assert data["llm"] == {"reachable": True, "model_loaded": True}
+    assert data["model"] == config.MODEL_NAME and data["switching"] is False
+    assert data["database"]["ok"] is True and data["database"]["version"] >= 1
+    assert data["voice"] == {"stt": config.WHISPER_MODEL_SIZE, "tts": "edge-tts"}
+    assert "1235" not in str(data) and "127.0.0.1" not in str(data)   # no internal addresses
+
+
+def test_health_still_answers_when_lm_studio_is_down(client, monkeypatch):
+    from concierge import lmstudio
+
+    def down(*args, **kwargs):
+        raise OSError("connection refused")
+
+    monkeypatch.setattr(lmstudio, "lmstudio_request", down)
+    response = client.get("/api/health")
+    assert response.status_code == 200
+    assert response.json()["llm"] == {"reachable": False, "model_loaded": False}

@@ -27,9 +27,9 @@ def lmstudio_request(method: str, path: str, body: dict = None, timeout: float =
         detail = e.read().decode("utf-8", errors="ignore")
         raise RuntimeError(f"LM Studio {method} {path} failed ({e.code}): {detail}") from e
 
-def get_lmstudio_models() -> dict:
+def get_lmstudio_models(timeout: float = 10) -> dict:
     """Map model key -> LM Studio model info (includes loaded_instances)."""
-    return {m["key"]: m for m in lmstudio_request("GET", "/api/v1/models").get("models", [])}
+    return {m["key"]: m for m in lmstudio_request("GET", "/api/v1/models", timeout=timeout).get("models", [])}
 
 def list_available_models():
     try:

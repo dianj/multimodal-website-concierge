@@ -18,7 +18,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 from openai import APIConnectionError, APITimeoutError
 
-from concierge import agent, ratelimit
+from concierge import agent, lmstudio, ratelimit
 from concierge.agent import compact_history, run_llm_turn, strip_images_from_history, trim_history
 from concierge.config import (
     ALLOWED_MODELS,
@@ -34,6 +34,7 @@ from concierge.config import (
     MAX_SKILL_BYTES,
     MAX_TEXT_BYTES,
     MAX_TTS_CHARS,
+    WHISPER_MODEL_SIZE,
 )
 from concierge.db import get_latest_state, init_db
 from concierge.images import downscale_image
@@ -174,6 +175,27 @@ async def api_undo():
     res = json.loads(rollback_version())
     ver_id, state = get_latest_state()
     return JSONResponse({"result": res, "version": ver_id, "state": state, "app_build": app_build()})
+
+@app.get("/api/health")
+def api_health():
+    """Liveness for the Docker healthcheck and CI (T25.S2): the app, LM Studio, the database and the voice stack.
+    Answers 200 also when LM Studio is down (the app itself runs); no internal addresses in the answer."""
+    try:
+        info = lmstudio.get_lmstudio_models(timeout=3).get(model_state["active"])
+        llm = {"reachable": True, "model_loaded": bool(info and info.get("loaded_instances"))}
+    except Exception:
+        llm = {"reachable": False, "model_loaded": False}
+    try:
+        ver_id, _ = get_latest_state()
+        database = {"ok": True, "version": ver_id}
+    except Exception:
+        log.exception("Health check: the site database could not be read")
+        database = {"ok": False, "version": None}
+    return JSONResponse({
+        "status": "ok" if database["ok"] else "degraded",
+        "llm": llm, "model": model_state["active"], "switching": model_state["switching"],
+        "database": database, "voice": {"stt": WHISPER_MODEL_SIZE, "tts": "edge-tts"},
+    }, status_code=200 if database["ok"] else 503)
 
 @app.get("/api/models")
 def api_models():
