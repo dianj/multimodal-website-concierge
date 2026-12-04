@@ -4,7 +4,7 @@ import re
 import sqlite3
 from datetime import datetime
 
-from .db import connect, get_latest_state, get_state
+from .db import connect, current_site, get_latest_state, get_state
 from .site_state import normalize_text
 
 # approval        = the client approved the current site; developers receive the JSON state.
@@ -24,10 +24,10 @@ def insert_ticket(ticket_type: str, title: str, details: str, priority: str, ver
     cur = conn.cursor()
     cur.execute(
         "INSERT INTO change_tickets "
-        "(created_at, updated_at, version_id, ticket_markdown, type, title, details, status, priority, evidence) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?)",
+        "(created_at, updated_at, version_id, ticket_markdown, type, title, details, status, priority, evidence, "
+        "site_id) VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?)",
         (now, now, version_id, markdown, ticket_type, title, details, priority,
-         json.dumps(evidence, ensure_ascii=False) if evidence is not None else None)
+         json.dumps(evidence, ensure_ascii=False) if evidence is not None else None, current_site())
     )
     ticket_id = cur.lastrowid
     conn.commit()
@@ -39,7 +39,7 @@ def list_tickets(limit: int = 50) -> list:
     conn.row_factory = sqlite3.Row
     rows = conn.execute(
         "SELECT ticket_id, created_at, updated_at, version_id, type, title, status, priority "
-        "FROM change_tickets ORDER BY ticket_id DESC LIMIT ?", (limit,)
+        "FROM change_tickets WHERE site_id = ? ORDER BY ticket_id DESC LIMIT ?", (current_site(), limit)
     ).fetchall()
     conn.close()
     return [{**dict(r), "code": ticket_code(r["ticket_id"])} for r in rows]
@@ -47,7 +47,8 @@ def list_tickets(limit: int = 50) -> list:
 def get_ticket(ticket_id: int):
     conn = connect()
     conn.row_factory = sqlite3.Row
-    row = conn.execute("SELECT * FROM change_tickets WHERE ticket_id = ?", (ticket_id,)).fetchone()
+    row = conn.execute("SELECT * FROM change_tickets WHERE ticket_id = ? AND site_id = ?",
+                       (ticket_id, current_site())).fetchone()
     conn.close()
     return {**dict(row), "code": ticket_code(row["ticket_id"])} if row else None
 
@@ -61,8 +62,8 @@ def parse_ticket_id(value) -> int:
 def set_ticket_status(ticket_id: int, status: str) -> bool:
     conn = connect()
     cur = conn.execute(
-        "UPDATE change_tickets SET status = ?, updated_at = ? WHERE ticket_id = ?",
-        (status, datetime.now().isoformat(), ticket_id)
+        "UPDATE change_tickets SET status = ?, updated_at = ? WHERE ticket_id = ? AND site_id = ?",
+        (status, datetime.now().isoformat(), ticket_id, current_site())
     )
     conn.commit()
     conn.close()
@@ -85,8 +86,8 @@ def state_changes(old, new, path: str = "") -> list[str]:
 
 
 def approved_versions(conn) -> list[tuple[int, int]]:
-    return conn.execute("SELECT ticket_id, version_id FROM change_tickets WHERE type = 'approval' "
-                        "ORDER BY version_id").fetchall()
+    return conn.execute("SELECT ticket_id, version_id FROM change_tickets WHERE type = 'approval' AND site_id = ? "
+                        "ORDER BY version_id", (current_site(),)).fetchall()
 
 
 def evidence_markdown(evidence: dict) -> str:

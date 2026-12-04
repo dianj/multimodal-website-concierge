@@ -13,6 +13,7 @@ from .db import (
     STATUS_ACTIVE,
     STATUS_UNDONE,
     StaleVersion,
+    current_site,
     get_latest_state,
     save_new_state,
     write_transaction,
@@ -337,8 +338,8 @@ def rollback_version():
     # In one write transaction, so two undos at once undo two versions, not the same one twice.
     with write_transaction() as conn:
         rows = conn.execute(
-            "SELECT version_id FROM site_versions WHERE status = ? ORDER BY version_id DESC LIMIT 2",
-            (STATUS_ACTIVE,)
+            "SELECT version_id FROM site_versions WHERE status = ? AND site_id = ? ORDER BY version_id DESC LIMIT 2",
+            (STATUS_ACTIVE, current_site())
         ).fetchall()
         if len(rows) < 2:
             return error("Already at initial version; nothing to undo.")
@@ -349,8 +350,8 @@ def rollback_version():
 def redo_version():
     with write_transaction() as conn:
         row = conn.execute(
-            "SELECT version_id FROM site_versions WHERE status = ? ORDER BY version_id ASC LIMIT 1",
-            (STATUS_UNDONE,)
+            "SELECT version_id FROM site_versions WHERE status = ? AND site_id = ? ORDER BY version_id ASC LIMIT 1",
+            (STATUS_UNDONE, current_site())
         ).fetchone()
         if not row:
             return error("Nothing to redo.")

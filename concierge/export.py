@@ -21,8 +21,8 @@ class NotApproved(Exception):
 def is_approved(version_id: int) -> bool:
     conn = db.connect()
     try:
-        row = conn.execute("SELECT 1 FROM change_tickets WHERE type = 'approval' AND version_id = ? "
-                           "AND status != 'rejected' LIMIT 1", (version_id,)).fetchone()
+        row = conn.execute("SELECT 1 FROM change_tickets WHERE type = 'approval' AND version_id = ? AND site_id = ? "
+                           "AND status != 'rejected' LIMIT 1", (version_id, db.current_site())).fetchone()
     finally:
         conn.close()
     return row is not None

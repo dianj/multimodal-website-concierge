@@ -2,6 +2,7 @@
 import json
 import sqlite3
 from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import datetime
 
 from . import config
@@ -9,6 +10,24 @@ from .site_state import DEFAULT_SITE_STATE, upgrade_state
 
 # Version status values: 0 = active history, 1 = undone (available for redo), 2 = discarded redo branch
 STATUS_ACTIVE, STATUS_UNDONE, STATUS_DISCARDED = 0, 1, 2
+
+# The site this request works on (review T21.C2). Unset = config.SITE_ID. A context variable, so a future per-client
+# route can set it for one request; it reaches the worker threads FastAPI runs tools in.
+_site: ContextVar[str | None] = ContextVar("site_id", default=None)
+
+
+def current_site() -> str:
+    return _site.get() or config.SITE_ID
+
+
+@contextmanager
+def using_site(site_id: str):
+    """Work on another site inside the block (its baseline is created on first use)."""
+    token = _site.set(site_id)
+    try:
+        yield
+    finally:
+        _site.reset(token)
 
 # Ticket fields added after the first version of the table (approval-only tickets).
 TICKET_COLUMNS = {
@@ -19,6 +38,7 @@ TICKET_COLUMNS = {
     "priority": "TEXT NOT NULL DEFAULT 'normal'",
     "updated_at": "TEXT",
     "evidence": "TEXT",     # approval tickets: the client's words and the sign-off gate's decision (JSON)
+    "site_id": "TEXT NOT NULL DEFAULT 'default'",   # review T21.C2; rows from before belong to "default"
 }
 
 def connect():
@@ -46,33 +66,43 @@ def init_db():
     columns = [row[1] for row in conn.execute("PRAGMA table_info(site_versions)")]
     if "status" not in columns:
         conn.execute("ALTER TABLE site_versions ADD COLUMN status INTEGER NOT NULL DEFAULT 0")
+    if "site_id" not in columns:
+        conn.execute("ALTER TABLE site_versions ADD COLUMN site_id TEXT NOT NULL DEFAULT 'default'")
     # Ticket fields added after the first version of the table (approval-only tickets).
     ticket_columns = [row[1] for row in conn.execute("PRAGMA table_info(change_tickets)")]
     for name, ddl in TICKET_COLUMNS.items():
         if name not in ticket_columns:
             conn.execute(f"ALTER TABLE change_tickets ADD COLUMN {name} {ddl}")
-    count = conn.execute("SELECT COUNT(*) FROM site_versions").fetchone()[0]
-    if count == 0:
-        conn.execute(
-            "INSERT INTO site_versions (timestamp, change_summary, state_json) VALUES (?, ?, ?)",
-            (datetime.now().isoformat(), "Initial website baseline", json.dumps(DEFAULT_SITE_STATE))
-        )
+    ensure_baseline(conn, current_site())
     conn.commit()
     conn.close()
 
+def ensure_baseline(conn, site_id: str):
+    """A site without versions starts from the default site."""
+    if conn.execute("SELECT 1 FROM site_versions WHERE site_id = ? LIMIT 1", (site_id,)).fetchone() is None:
+        conn.execute(
+            "INSERT INTO site_versions (timestamp, change_summary, state_json, site_id) VALUES (?, ?, ?, ?)",
+            (datetime.now().isoformat(), "Initial website baseline", json.dumps(DEFAULT_SITE_STATE), site_id)
+        )
+
 def get_latest_state():
+    site = current_site()
     conn = connect()
-    row = conn.execute(
-        "SELECT version_id, state_json FROM site_versions WHERE status = ? ORDER BY version_id DESC LIMIT 1",
-        (STATUS_ACTIVE,)
-    ).fetchone()
+    query = ("SELECT version_id, state_json FROM site_versions WHERE status = ? AND site_id = ? "
+             "ORDER BY version_id DESC LIMIT 1")
+    row = conn.execute(query, (STATUS_ACTIVE, site)).fetchone()
+    if row is None:                       # a site used for the first time
+        ensure_baseline(conn, site)
+        conn.commit()
+        row = conn.execute(query, (STATUS_ACTIVE, site)).fetchone()
     conn.close()
     return row[0], upgrade_state(json.loads(row[1]))
 
 def get_state(version_id: int) -> dict | None:
     """A stored version (any status), upgraded to the current schema."""
     conn = connect()
-    row = conn.execute("SELECT state_json FROM site_versions WHERE version_id = ?", (version_id,)).fetchone()
+    row = conn.execute("SELECT state_json FROM site_versions WHERE version_id = ? AND site_id = ?",
+                       (version_id, current_site())).fetchone()
     conn.close()
     return upgrade_state(json.loads(row[0])) if row else None
 
@@ -97,7 +127,8 @@ def write_transaction():
 
 
 def latest_active_version(conn) -> int:
-    return conn.execute("SELECT MAX(version_id) FROM site_versions WHERE status = ?", (STATUS_ACTIVE,)).fetchone()[0]
+    return conn.execute("SELECT MAX(version_id) FROM site_versions WHERE status = ? AND site_id = ?",
+                        (STATUS_ACTIVE, current_site())).fetchone()[0]
 
 
 def save_new_state(new_state: dict, summary: str, parent: int | None = None):
@@ -107,9 +138,10 @@ def save_new_state(new_state: dict, summary: str, parent: int | None = None):
         if parent is not None and latest_active_version(conn) != parent:
             raise StaleVersion(f"version {parent} is no longer the latest")
         # A new change after Undo invalidates the redo branch (kept in the DB for auditing).
-        conn.execute("UPDATE site_versions SET status = ? WHERE status = ?", (STATUS_DISCARDED, STATUS_UNDONE))
+        conn.execute("UPDATE site_versions SET status = ? WHERE status = ? AND site_id = ?",
+                     (STATUS_DISCARDED, STATUS_UNDONE, current_site()))
         cur = conn.execute(
-            "INSERT INTO site_versions (timestamp, change_summary, state_json) VALUES (?, ?, ?)",
-            (datetime.now().isoformat(), summary, json.dumps(new_state))
+            "INSERT INTO site_versions (timestamp, change_summary, state_json, site_id) VALUES (?, ?, ?, ?)",
+            (datetime.now().isoformat(), summary, json.dumps(new_state), current_site())
         )
         return cur.lastrowid

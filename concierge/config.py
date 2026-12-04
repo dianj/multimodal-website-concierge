@@ -59,6 +59,9 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # WEBSITE_DB_PATH lets tests and evals use a throwaway database.
 DB_PATH = os.environ.get("WEBSITE_DB_PATH", os.path.join(BASE_DIR, "website_cms.db"))
+# Every version and ticket belongs to one site (review T21.C2); the demo edits this one. Rows saved before site ids
+# existed belong to "default".
+SITE_ID = os.environ.get("SITE_ID", "default")
 INDEX_PATH = os.path.join(BASE_DIR, "index.html")
 # The client site's renderer and styles: served to the preview and inlined into an exported version.
 UI_DIR = os.path.join(BASE_DIR, "ui")
