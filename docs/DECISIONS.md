@@ -45,7 +45,7 @@ question). English and Bulgarian.
 **An approval with a question is not an approval (owner's rule, after the first run):** "Одобрявам, ама нали може да
 се променя после?" leaves a question open, so the conversation must go on: the assistant answers and asks for an
 explicit confirmation, no ticket. The agent already did that (new eval case `approval-with-question`: Gemma 4/4, Qwen
-1/1, it never called the tool), but the gate's second key would have let the ticket through. The approval question's
+1/1 on the earlier Q3_K_M and 2/2 on UD-Q3_K_XL, it never called the tool), but the gate's second key would have let the ticket through. The approval question's
 "No" now names an approval that comes with a question or a condition in the same message (with new examples, not the
 labelled ones), and the refusal the agent sees says to answer first and then ask for a clear confirmation. Both models
 re-collected and re-calibrated.
@@ -59,7 +59,7 @@ Before the context was added (32 messages, the old question) both models had 32/
 for the approval question, 2.81 for the flag question; Qwen 1.0 for both.
 
 **Held-out** (20 messages written by a reviewer, not used for fitting): Gemma 17/20 with the context (16/20 before
-it; two clear approvals held back by the flag question, one approval with a condition acted on), Qwen 20/20. After the
+it; two clear approvals held back by the flag question, one approval with a condition acted on), Qwen Q3_K_M 20/20. After the
 approval-with-question rule: Gemma 16/20, Qwen 20/20 (also 20/20 after the switch to the UD-Q3_K_XL quantisation, re-collected
 and re-calibrated: temperature 1.0 for both questions again). The approval question's results did not get worse; the new miss
 is one more clear approval held back by the unchanged flag question (p(flag) 0.69, the safe direction: the assistant
