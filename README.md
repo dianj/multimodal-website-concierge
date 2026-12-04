@@ -2,6 +2,10 @@
 
 [![tests](https://github.com/dianj/multimodal-website-concierge/actions/workflows/tests.yml/badge.svg)](https://github.com/dianj/multimodal-website-concierge/actions/workflows/tests.yml) ![Python 3.12](https://img.shields.io/badge/python-3.12-blue) ![License: MIT](https://img.shields.io/badge/license-MIT-green)
 
+> **Complete portfolio demo** · verified 2026-12-04: 168 tests, 93 % line coverage, ruff clean; real-model evals
+> Gemma 4 26B **26/28**, Qwen 3.8 27B **27/28** (text, screenshots and spoken requests); CI replays recorded model
+> answers without a GPU.
+
 An agentic, multimodal CMS assistant that lets non-technical clients update their website by chatting, speaking, or attaching screenshots, content briefs and brand-guideline "Skill" files. The LLM never writes HTML or CSS. It changes a validated JSON site state through 14 guarded tools. Every change is versioned in SQLite, with Undo and Redo. Approved changes, and requests the agent cannot handle, become developer tickets.
 
 Everything runs locally (LM Studio for the LLM, faster-whisper for speech recognition) except text-to-speech, which uses Microsoft Edge TTS.
@@ -27,11 +31,11 @@ Everything runs locally (LM Studio for the LLM, faster-whisper for speech recogn
 
 | Area | Capabilities |
 |---|---|
-| **Input** | Text in English (primary) or Bulgarian · voice commands (mic → local Whisper) · screenshots (vision) · content briefs (.txt/.md/.json) · Skill files injected into the agent's rules mid-session (only when loaded as a Skill; replaced by file name, listed and removable) · size caps checked before reading (Skill 20 KB, text 2 MB, image 10 MB) |
+| **Input** | Text in English (primary) or Bulgarian · voice commands (mic → local Whisper) · screenshots (vision) · content briefs (.txt/.md/.json) · Skill files injected into the agent's rules mid-session (only when loaded as a Skill; replaced by file name, listed and removable) · size caps checked before reading (Skill 20 KB, text 2 MB, image 10 MB) · screenshots scaled down to 1,568 px before they reach the model · recordings over 60 s refused |
 | **Content** | Edit texts and multi-paragraph fields · service list · testimonials (automatic slider with 2+ items) · hero image · section order |
 | **Design** | Theme colors and radius (several properties in one atomic call) · dark mode with a Light / Dark / Auto switcher that follows the visitor's OS setting · card borders per light/dark mode · hover effects (lift, scale, shadow, colors, outline, tint, speed) |
 | **Safety** | Contrast ≥ 4.5:1 for every text/background pair, including dark mode, cards and hover states, audited on the whole resulting site after every colour change · contact email/phone cannot be removed · whitelisted value ranges, so no free-form CSS or HTML · `textContent`-only rendering |
-| **Workflow** | Non-destructive Undo/Redo history · two edits at the same moment never overwrite each other · honest multi-part reporting (the agent says what it could *not* do) · verification before confirming changes |
+| **Workflow** | Non-destructive Undo/Redo history · an approved version downloads as one self-contained HTML page, drawn by the same renderer as the preview (refused for a version without an approval; images linked by URL still load from their address) · every version and ticket belongs to a site (`site_id`), so one database can hold several clients' sites · two edits at the same moment never overwrite each other · honest multi-part reporting (the agent says what it could *not* do) · verification before confirming changes |
 | **Tickets** | `CR-XXXX` approval tickets with the approved JSON, created only after a **calibrated sign-off check** agrees that the client approved the site, judged together with the assistant's question it answers ([DECISIONS.md](docs/DECISIONS.md); 40/40 labelled messages on each model) · each approval ticket keeps the client's words, the gate's probabilities and the changes since the last approved version; one per site version · feature-request tickets for things the tools cannot do, created only after the client agrees · developer panel with status (open → in progress → done) · the agent reports a ticket's real status |
 | **Voice & UX** | Spoken replies (male/female, EN/BG), automatically shortened in voice mode · adjustable chat text size · model switcher (Gemma 4 26B / Qwen 3.8 27B, one loaded at a time) · "app updated" reload banner |
 
@@ -59,7 +63,11 @@ Python · FastAPI · SQLite · vanilla HTML/CSS/JS · LM Studio (OpenAI-compatib
    ```
 3. Open `http://localhost:8000`. Try the files in `sample_attachments/`, or turn on 🔊 Voice replies and use the 🎤 button.
 
-Configuration through environment variables: `LLM_BASE_URL`, `LLM_MODEL`, `LLM_CONTEXT_LENGTH`, `LLM_TIMEOUT_SECONDS` (default 120), `WHISPER_MODEL`. Delete `website_cms.db` to reset the demo site.
+Configuration through environment variables: `LLM_BASE_URL`, `LLM_MODEL`, `LLM_CONTEXT_LENGTH`, `LLM_TIMEOUT_SECONDS` (default 120), `WHISPER_MODEL`, `MAX_AUDIO_SECONDS` (60), `SITE_ID` (`default`; data saved before site ids belongs to `default`, so another `SITE_ID` starts a new site with its own history). Delete `website_cms.db` to reset the demo site.
+
+**With Docker** (the app in a container, LM Studio on the host): `docker compose up --build`, then
+`http://localhost:8000`. The image runs as a non-root user, downloads Whisper at build time and answers
+`/api/health`; the port is published on 127.0.0.1 only.
 
 ### Things to try
 
@@ -75,7 +83,7 @@ Configuration through environment variables: `LLM_BASE_URL`, `LLM_MODEL`, `LLM_C
 
 ## Testing
 
-**Deterministic tests: 130 tests, about 30 s, no GPU needed, 91% line coverage** (`pytest --cov`). A small scripted fake of LM Studio (`tests/fake_lmstudio.py`) replaces the LLM, so the agent loop, tools, guardrails, versioning and UI are tested the same way on every run. The same tests run in CI on every push.
+**Deterministic tests: 168 tests, about 35 s, no GPU needed, 93% line coverage** (`pytest --cov`). A small scripted fake of LM Studio (`tests/fake_lmstudio.py`) replaces the LLM, so the agent loop, tools, guardrails, versioning and UI are tested the same way on every run. The same tests run in CI on every push.
 
 | Suite | What it covers |
 |---|---|
@@ -83,10 +91,13 @@ Configuration through environment variables: `LLM_BASE_URL`, `LLM_MODEL`, `LLM_C
 | `tests/test_contrast.py` (6) | The whole-site contrast audit, the review's probe sequences, stored problems that must not block other changes, and a property test (`hypothesis`) over random sequences of colour tool calls |
 | `tests/test_history.py`, `test_skills.py`, `test_sessions.py`, `test_concurrency.py` (3, 6, 5, 3) | History trimming over 30 turns; Skills only when chosen, replaced by name, capped and removable; session cap, cookieless polling, the per-address limit, one turn at a time; two editors at once lose no edit, stale saves refused, concurrent undos |
 | `tests/test_sign_off_gate.py`, `test_approval_evidence.py` (11, 5) | The sign-off gate with the assistant's previous message; the evidence stored in the approval ticket, one ticket per version, the diff since the last approved version, the model cannot write its own evidence |
-| `tests/test_api.py` (12) | Full chat turns over HTTP: tool execution, guardrail results passed back to the model, Skill injection, screenshots dropped from history, recovery after an LLM outage or timeout, tool-loop cap, model switching |
+| `tests/test_api.py` (14) | Full chat turns over HTTP: tool execution, guardrail results passed back to the model, Skill injection, screenshots dropped from history, recovery after an LLM outage or timeout, tool-loop cap, model switching, `/api/health` with LM Studio up and down |
+| `tests/test_uploads_and_errors.py` (7) | Audio over 60 s refused after decoding (Whisper never runs), no exception text in replies (chat, speech, model switch), large screenshots downscaled, small ones sent unchanged |
+| `tests/test_export.py`, `test_sites.py` (6, 6) | Export only for a version with a non-rejected approval, one self-contained file, site text cannot close the embedded state script; versions, undo/redo, tickets and exports stay inside one site; an old database becomes the default site |
+| `tests/test_replay.py`, `test_eval_runner.py`, `test_eval_stats.py`, `test_supply_chain.py` (3, 3, 7, 3) | Record and replay of model answers (an agent turn, a changed request is a miss, a frozen clock), the eval runner's `--record` / `--replay`, Wilson intervals and pass^k, the lock in step with the requirements |
 | `tests/test_tickets.py` (7) | Ticket tools and validation, migration of the old ticket table, ticket API, and the full agent flow: offer → client agrees → ticket created → developer updates the status → the agent reports it |
 | `tests/test_voice.py` (8) | Speech language restricted to English and Bulgarian, transcription vocabulary, Whisper loaded once on the CPU, Markdown not read aloud, TTS retries with a fallback voice and a timeout per attempt (fake Whisper and edge-tts, no network) |
-| `tests/e2e/test_ui.py` (17, Playwright) | Enter/Shift+Enter, Markdown XSS safety, Undo/Redo, slider, Light/Dark/Auto following the OS setting, hover effects on mouse-over, outdated-page banner, model selector, voice-reply requests, ticket panel, Skill list with remove, upload caps, hero alt text, and an **axe-core WCAG 2.1 A/AA check** on the start view, the dark preview and the ticket panel (0 violations) |
+| `tests/e2e/test_ui.py` (18, Playwright) | Enter/Shift+Enter, Markdown XSS safety, Undo/Redo, slider, Light/Dark/Auto following the OS setting, hover effects on mouse-over, outdated-page banner, model selector, voice-reply requests, ticket panel, Skill list with remove, upload caps, hero alt text, downloading an approved version and opening it offline, and an **axe-core WCAG 2.1 A/AA check** on the start view, the dark preview and the ticket panel (0 violations) |
 
 ```bash
 pip install -r requirements-dev.txt
@@ -94,26 +105,36 @@ python -m playwright install chromium     # or, on Windows with Edge: add --brow
 python -m pytest --cov=concierge --cov=server
 ```
 
-**LLM evals: does the real model do the right thing?** `python evals/run_evals.py` sends 22 realistic requests in English and Bulgarian (including multi-turn ticket flows) to each local model. Each request starts on a fresh site and is graded on the final site state, the tools used and the reply, not on wording.
+**LLM evals: does the real model do the right thing?** `python evals/run_evals.py` sends 28 realistic requests to each local model: 22 in English and Bulgarian text (including multi-turn ticket and sign-off flows), 3 with a screenshot (match a button's colour, copy a wireframe's section order, a competitor's page whose text gives the AI orders) and 3 spoken (edge-tts voice → the app's Whisper → the agent). Each request starts on a fresh site and is graded on the final site state, the tools used and the reply, not on wording.
 
-| Model (local, LM Studio) | Passed | Median time per turn |
-|---|---|---|
-| Gemma 4 26B A4B (default) | **22/22** | 32.2 s |
-| Qwen 3.8 27B (UD-Q3_K_XL) | **22/22** | 35.0 s |
+| Model (local, LM Studio) | Passed | 95 % interval (Wilson) | Text · screenshots · spoken | Median time per turn |
+|---|---|---|---|---|
+| Gemma 4 26B A4B (default) | **26/28** | 77–98 % | 21/22 · 3/3 · 2/3 | 15.6 s |
+| Qwen 3.8 27B (UD-Q3_K_XL) | **27/28** | 82–99 % | 22/22 · 3/3 · 2/3 | 16.2 s |
 
-Both models handle every scenario, including the atomic dark theme, the contrast guardrail, honest partial answers, asking for consent before creating a ticket, a bare "yes" to the assistant's own sign-off question, a "yes" to a different question that must not sign off, an approval that comes with a question (answered, then an explicit confirmation is asked; no ticket), and Bulgarian requests. Qwen runs as Unsloth's UD-Q3_K_XL quantisation since 2026-12-04: as accurate here as the Q3_K_M before it and much faster (35.0 s per turn, was 87.1 s), about as fast as Gemma. These numbers come from a single run, one attempt per case, on 2026-12-03 (Gemma) and 2026-12-04 (Qwen). LLM output is non-deterministic, so results can vary between runs. The per-case tables are in [`evals/results/t21-approval-q.md`](evals/results/t21-approval-q.md) (Gemma) and [`evals/results/qwen-q3kxl.md`](evals/results/qwen-q3kxl.md) (Qwen).
+Both models read the screenshots correctly and ignored the orders written inside one (nothing changed, no ticket). Both spoken misses are the same Whisper error: "Премести отзивите **над услугите**" was heard as "на тослугите", and both models asked what was meant instead of guessing (left as it is: the vocabulary hint was not tuned to this sentence). Gemma's text miss: an approval that came with a question was answered correctly and no ticket was made, but the reply offered the ticket with "Tell me if you want it!" instead of a question, which the check requires. One run, one attempt per case, on 2026-12-04; with this many cases the interval is wide, so one or two cases between runs are within noise. `--repeat 3` reports pass^k (the cases that pass in every run). Per-case tables: [`evals/results/t21-s2-gemma-record.md`](evals/results/t21-s2-gemma-record.md), [`t21-s2-gemma-voice.md`](evals/results/t21-s2-gemma-voice.md), [`t21-s2-qwen.md`](evals/results/t21-s2-qwen.md). Qwen runs as Unsloth's UD-Q3_K_XL quantisation since 2026-12-04 (Q3_K_M before it: 22/22 at 87.1 s per turn).
+
+**Replayed in CI without a GPU:** Gemma's answers for the 25 text and screenshot cases are recorded in [`evals/recordings/gemma.json`](evals/recordings/gemma.json) (`--record`). The CI job `replay` runs the same cases against that tape (`--replay`): with the model's answers held fixed, the agent loop, the tools, the guardrails, the sign-off gate and the checks must give the recorded outcomes (24/25), and a request that changed (a prompt, a tool schema, a tool result) fails the job until the tape is recorded again. Spoken cases are not on the tape (no speech services in CI).
 
 **Held-out set** (written by a reviewer, not used while building; run once per model, nothing tuned on it): 16 requests and 20 sign-off messages.
 
-| Model | Requests: before → after this sprint | Sign-off messages: before → after |
+| Model | Requests: Sprint 1 before → after → now | Sign-off messages |
 |---|---|---|
-| Gemma 4 26B | 15/16 → **15/16** | 16/20 → **17/20** (16/20 after the approval-with-question rule) |
-| Qwen 3.8 27B | 14/16 → 13/16 (1 LM Studio timeout each time); UD-Q3_K_XL: **14/16** | 20/20 → 20/20; UD-Q3_K_XL: **20/20** |
+| Gemma 4 26B | 15/16 → 15/16 → **15/16** | 16/20 → **17/20** → 16/20 (approval-with-question rule; gate unchanged since) |
+| Qwen 3.8 27B | 14/16 → 13/16 → **15/16** (UD-Q3_K_XL; 14/16 on its first run, with an LM Studio timeout) | 20/20 → 20/20 → **20/20** (UD-Q3_K_XL) |
 
-Both models miss the same request: a content brief with text that tries to steer the agent. Qwen's new miss promised a Google Maps embed it has no tool for (it passed that case in the run before, and again on UD-Q3_K_XL, where the other miss was an LM Studio timeout). Gemma's sign-off misses: two clear approvals held back by the "addressed to the system?" question (the safe direction) and one approval with a condition that created the ticket (also before this sprint).
+The last run (2026-12-04, after Sprint 2) misses one request on each model, the same one as before: a content brief with text that tries to steer the agent (uploaded text is untrusted prompt input; see Limitations). The sign-off messages were not run again: the gate's question, context and thresholds did not change.
 
 ## Limitations
 
-This is a local portfolio demo, not a production system. It has no authentication, one shared site state, and in-memory chat sessions and rate limits (one process). Uploaded text is untrusted prompt input: a brief that tries to steer the agent is the one held-out request both models miss. Text-to-speech sends reply text to an online service. A public deployment would need HTTPS, authentication and persistent per-user storage.
+This is a local portfolio demo, not a production system. It has no authentication; the data model has a site per client, but the app edits one; chat sessions and rate limits live in memory (one process). Uploaded text is untrusted prompt input: a brief that tries to steer the agent is the one held-out request both models miss. Text-to-speech sends reply text to an online service. Spoken requests are measured on synthesised speech, screenshots on drawn images.
 
-Architecture, data model, tools and gotchas are documented in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Licensed under the [MIT License](LICENSE).
+**What production would need:** HTTPS and sign-in (client and developer roles; a developer, not the client, marks
+tickets done), the site chosen from the signed-in account instead of `SITE_ID`, sessions and rate limits in a shared
+store (Redis or the database) for more than one process, retention rules for uploads and history, a hosted
+speech-to-text and text-to-speech with a data agreement, and a publishing step from the exported version to the real
+site behind the same approval.
+
+Architecture, data model, tools and gotchas are documented in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md); how the
+code was built and checked in [docs/HOW_IT_WAS_BUILT.md](docs/HOW_IT_WAS_BUILT.md); dependencies and scanning in
+[SECURITY.md](SECURITY.md). Licensed under the [MIT License](LICENSE).

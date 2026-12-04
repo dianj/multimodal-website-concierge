@@ -51,7 +51,10 @@ This is a portfolio project. It simulates a **client-facing AI website maintenan
 | `concierge/config.py` | Settings from environment variables, paths and limits |
 | `concierge/site_state.py` | `DEFAULT_SITE_STATE`, schema defaults, `upgrade_state()` migration, text normalization |
 | `concierge/guardrails.py` | Hex color validation and the contrast checks |
-| `concierge/db.py` | SQLite: versioned snapshots, table creation and column migrations |
+| `concierge/db.py` | SQLite: versioned snapshots, table creation and column migrations; every version and ticket belongs to a site (`site_id`, `current_site()` / `using_site()`) |
+| `concierge/clock.py` | The app's clock; `FROZEN_NOW` fixes it for recorded evals (ticket times reach the model) |
+| `concierge/images.py` | Screenshots scaled down to 1,568 px on the longest side before they go to the model |
+| `concierge/export.py` | An approved version as one self-contained HTML page (the preview's renderer inlined) |
 | `concierge/tools.py` | The 11 site-editing tools, including undo (`rollback_version`) and redo |
 | `concierge/tickets.py` | Ticket storage and the 3 ticket tools |
 | `concierge/tool_schemas.py` | Tool schemas sent to the model |
@@ -60,13 +63,21 @@ This is a portfolio project. It simulates a **client-facing AI website maintenan
 | `concierge/agent.py` | The tool-calling loop (`run_llm_turn`) and chat-history helpers |
 | `concierge/lmstudio.py` | LM Studio model list, load, unload and switch |
 | `concierge/voice.py` | faster-whisper STT with EN/BG language pick, text cleanup for speech, edge-tts synthesis with retries |
-| `index.html` | Single-page UI in vanilla JS: chat pane and live preview renderer. No build step. |
+| `index.html` | Single-page UI in vanilla JS: chat pane, preview pane, tickets. No build step. |
+| `ui/site.js` · `ui/site.css` | The client's website drawn from the JSON state (`renderSite`): used by the live preview and inlined into an exported version |
 | `website_cms.db` | SQLite database with `site_versions` and `change_tickets`. Holds demo data; can be deleted to reset. |
-| `requirements.txt` | Python dependencies. `av<19` is pinned on purpose (see §12). |
-| `requirements-dev.txt` | Test dependencies: pytest, pytest-playwright, httpx |
+| `requirements.txt` | Direct Python dependencies with ranges. `av<19` is pinned on purpose (see §12). |
+| `requirements.lock` | Every package pinned with its hashes (CI and Docker install from it); regenerate as `SECURITY.md` says |
+| `Dockerfile` · `docker-compose.yml` | Non-root image with a healthcheck, Whisper downloaded at build (`WHISPER_AT_BUILD=none` skips it); compose publishes on 127.0.0.1 only and reaches LM Studio on the host |
+| `SECURITY.md` | Reporting, the lock, pip-audit, Trivy, Dependabot |
+| `requirements-dev.txt` | Test dependencies: pytest, pytest-playwright, httpx, hypothesis, ruff |
 | `tests/` | Deterministic tests with a scripted fake LM Studio: `test_tools.py` (unit), `test_api.py` (HTTP + agent loop), `test_tickets.py` (ticket tools, migration, API, agent flow), `e2e/test_ui.py` (Playwright) |
-| `evals/run_evals.py` | LLM evaluation against the real models in LM Studio; writes `evals/results/latest.md` |
-| `.github/workflows/tests.yml` | CI: runs the deterministic tests on every push (Chromium, no GPU) |
+| `evals/run_evals.py` | LLM evaluation against the real models in LM Studio (text, screenshots, spoken requests); Wilson interval, `--repeat` for pass^k, `--record` / `--replay` a tape; writes `evals/results/latest.md` |
+| `evals/replay.py` · `evals/eval_stats.py` | The record/replay proxy in front of the model, and the report's statistics |
+| `evals/recordings/gemma.json` | Recorded Gemma answers, replayed in CI without a GPU |
+| `evals/screenshots/` · `evals/make_screenshots.py` | The screenshots the image cases send (drawn once, committed, so a recorded request is the same everywhere) |
+| `.github/workflows/tests.yml` | CI: `test` (lock install, pip-audit, ruff, the deterministic tests with Chromium), `replay` (the recorded Gemma run, no GPU), `docker` (build, Trivy, `/api/health`) |
+| `.github/dependabot.yml` | Weekly update pull requests: pip, GitHub Actions, the Docker base image |
 | `pytest.ini` | Test config; `live` marker excluded by default |
 | `multimodal-website-concierge_diagram.svg` | Architecture and chat-turn flow diagram |
 | `docs/screenshots/` | README screenshots from a real session with Gemma 4 26B |
@@ -114,6 +125,13 @@ Browser (index.html) ──HTTP──► FastAPI (server.py) ──► LM Studio
   (`on_latest_version`). Undo and redo run in the same kind of transaction. (Before: two editors at once lost every
   edit of one of them.)
 * Unknown tools, invalid JSON and wrong arguments return errors to the model instead of crashing.
+* An unexpected error in a chat turn, speech recognition or a model switch is logged with its exception; the user
+  gets a plain sentence without internal details. Recordings longer than `MAX_AUDIO_SECONDS` (60) are refused after
+  decoding, before Whisper runs.
+* Sites: every version and ticket carries a `site_id`; queries, undo/redo, tickets and exports see only the current
+  site (`SITE_ID`, default `default`; rows from before belong to `default`, so setting another `SITE_ID` on an existing
+  database shows a new site with its own baseline, not the old history). The demo edits one site; the data model
+  is ready for one per client.
 
 **HTTP endpoints:**
 
@@ -126,6 +144,9 @@ Browser (index.html) ──HTTP──► FastAPI (server.py) ──► LM Studio
 | `GET /api/models` · `POST /api/model` | List the models and switch the loaded LLM |
 | `POST /api/transcribe` · `POST /api/tts` | Voice: audio → text, text → MP3 (`gender`, `brief`) |
 | `GET /api/tickets` · `GET /api/tickets/{CR-XXXX}` · `POST /api/tickets/{CR-XXXX}/status` | Ticket panel: list (with `open_count`), details, status change |
+| `GET /api/versions/{n}/export` | An approved version as one HTML file; images linked by URL still load from their address (409 without a non-rejected approval ticket, 404 for an unknown version) |
+| `GET /api/health` | The app, LM Studio reachable and the active model loaded, the database, the voice stack; no internal addresses |
+| `GET /ui/site.js` · `GET /ui/site.css` | The site renderer and its styles |
 
 ---
 
@@ -280,7 +301,7 @@ vendored, MPL-2.0).
 
 ## 11. Tests and evals
 
-**Deterministic tests** (52: 21 tool unit, 11 API, 7 ticket, 13 Playwright; about 12 s; no GPU and no LM Studio needed):
+**Deterministic tests** (168, 18 of them Playwright; about 35 s; no GPU and no LM Studio needed; the README lists the suites):
 ```powershell
 pip install -r requirements-dev.txt
 python -m pytest --browser-channel msedge   # local run on the installed Edge
@@ -298,16 +319,18 @@ python -m pytest                            # needs: python -m playwright instal
   * the outdated-page banner;
   * the model selector;
   * voice-reply requests (`/api/tts` is mocked through `page.route`);
-  * the ticket panel: badge, details, status change.
+  * the ticket panel: badge, details, status change;
+  * downloading an approved version and opening the file offline (no request to the app), with axe.
 * A mutation check was done: disabling `applyHoverStyles` makes the hover test fail.
 
 **LLM evals** (`python evals/run_evals.py`, LM Studio required, about 25 minutes for both models):
-* 21 real prompts in English and Bulgarian. Each runs on a fresh site in a throwaway database.
+* 28 real requests: 22 in English and Bulgarian text, 3 with a screenshot from `evals/screenshots/`, 3 spoken (edge-tts → the app's Whisper → the agent). Each runs on a fresh site in a throwaway database.
 * Each prompt is graded on the outcome (final JSON state, tools used, reply), not on wording. Examples: atomic dark theme, content brief, paragraph duplication, card outline, hover, contrast guardrail, honesty on partial requests, verification, the approval ticket, offering a ticket without creating it before consent, creating it after consent (multi-turn), and looking up a ticket's status.
 * Models are loaded one at a time through `switch_model`, and Gemma is loaded again at the end.
 * Outcomes are **pass**, **fail** (wrong behaviour) or **error** (LM Studio or infrastructure problem; not counted as a model failure). A case with an error is retried once, after reloading the model.
 * **Do not edit `.py` files while evals run** if a dev server with `--reload` is running. Its restart re-loads Gemma, which unloads the model under evaluation.
-* **Last run (2026-12-03):** 22 cases, Gemma 4 26B 22/22 (median 32.2 s per turn), Qwen 3.8 27B 22/22 (median 87.1 s; 35.0 s on UD-Q3_K_XL, `evals/results/qwen-q3kxl.md`). This was a single run with one attempt per case (`evals/results/t21-approval-q.md`). `--case-file`, `--results-dir` and `--output` run a set kept outside the repo (the held-out set).
+* **Last run (2026-12-04):** 28 cases, Gemma 4 26B 26/28 (Wilson 77–98 %, median 15.6 s per turn), Qwen 3.8 27B UD-Q3_K_XL 27/28 (82–99 %, 16.2 s); both miss the spoken "над услугите" (Whisper), Gemma one approval-with-question reply without a question mark (`evals/results/t21-s2-*.md`). `--repeat N` gives pass^k. `--case-file`, `--results-dir` and `--output` run a set kept outside the repo (the held-out set).
+* **Record / replay:** `--record evals/recordings/gemma.json` (one model, one run) keeps every model answer keyed by the SHA-256 of the request; `--replay` answers from it with no LM Studio (CI job `replay`). Spoken cases are left out. The clock is frozen while taping (`FROZEN_NOW`), because ticket times reach the model. After a prompt, tool-schema or tool-result change the replay fails on purpose: record the tape again.
 * Results go to `evals/results/latest.md`, which is committed. A per-reply JSON file is also written but ignored by git.
 
 ## 12. Gotchas
