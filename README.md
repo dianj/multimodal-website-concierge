@@ -2,8 +2,8 @@
 
 [![tests](https://github.com/dianj/multimodal-website-concierge/actions/workflows/tests.yml/badge.svg)](https://github.com/dianj/multimodal-website-concierge/actions/workflows/tests.yml) ![Python 3.12](https://img.shields.io/badge/python-3.12-blue) ![License: MIT](https://img.shields.io/badge/license-MIT-green)
 
-> **Complete portfolio demo** · verified 2026-12-11: 169 tests, 93 % line coverage, ruff clean; real-model evals
-> (2026-12-04) Gemma 4 26B **26/28**, Qwen 3.8 27B **27/28** (text, screenshots and spoken requests); CI replays recorded model
+> **Complete portfolio demo** · verified 2026-12-11: 170 tests, 93 % line coverage, ruff clean; real-model evals
+> (2026-12-04) Gemma 4 26B **26/28**, Qwen 3.8 27B **27/28** (text, screenshots and spoken requests); spoken cases 9/9 · 9/9 after a Bulgarian speech-vocabulary fix (2026-12-11); CI replays recorded model
 > answers without a GPU.
 
 An agentic, multimodal CMS assistant that lets non-technical clients update their website by chatting, speaking, or attaching screenshots, content briefs and brand-guideline "Skill" files. The LLM never writes HTML or CSS. It changes a validated JSON site state through 14 guarded tools. Every change is versioned in SQLite, with Undo and Redo. Approved changes, and requests the agent cannot handle, become developer tickets.
@@ -83,7 +83,7 @@ Configuration through environment variables: `LLM_BASE_URL`, `LLM_MODEL`, `LLM_C
 
 ## Testing
 
-**Deterministic tests: 169 tests, about 35 s, no GPU needed, 93% line coverage** (`pytest --cov`). A small scripted fake of LM Studio (`tests/fake_lmstudio.py`) replaces the LLM, so the agent loop, tools, guardrails, versioning and UI are tested the same way on every run. The same tests run in CI on every push.
+**Deterministic tests: 170 tests, about 35 s, no GPU needed, 93% line coverage** (`pytest --cov`). A small scripted fake of LM Studio (`tests/fake_lmstudio.py`) replaces the LLM, so the agent loop, tools, guardrails, versioning and UI are tested the same way on every run. The same tests run in CI on every push.
 
 | Suite | What it covers |
 |---|---|
@@ -112,7 +112,7 @@ python -m pytest --cov=concierge --cov=server
 | Gemma 4 26B A4B (default) | **26/28** | 77–98 % | 21/22 · 3/3 · 2/3 | 15.6 s |
 | Qwen 3.8 27B (UD-Q3_K_XL) | **27/28** | 82–99 % | 22/22 · 3/3 · 2/3 | 16.2 s |
 
-Both models read the screenshots correctly and ignored the orders written inside one (nothing changed, no ticket). Both spoken misses are the same Whisper error: "Премести отзивите **над услугите**" was heard as "на тослугите", and both models asked what was meant instead of guessing (left as it is: the vocabulary hint was not tuned to this sentence). Gemma's text miss: an approval that came with a question was answered correctly and no ticket was made, but the reply offered the ticket with "Tell me if you want it!" instead of a question, which the check requires. One run, one attempt per case, on 2026-12-04; with this many cases the interval is wide, so one or two cases between runs are within noise. `--repeat 3` reports pass^k (the cases that pass in every run). Per-case tables: [`evals/results/t21-s2-gemma-record.md`](evals/results/t21-s2-gemma-record.md), [`t21-s2-gemma-voice.md`](evals/results/t21-s2-gemma-voice.md), [`t21-s2-qwen.md`](evals/results/t21-s2-qwen.md). Qwen runs as Unsloth's UD-Q3_K_XL quantisation since 2026-12-04 (Q3_K_M before it: 22/22 at 87.1 s per turn).
+Both models read the screenshots correctly and ignored the orders written inside one (nothing changed, no ticket). Both spoken misses were the same Whisper error: "Премести отзивите **над услугите**" was heard as "на тослугите", and both models asked what was meant instead of guessing. The Bulgarian vocabulary hint lacked the words of a reorder command (над, под, преди, след and the section names in the definite form); with them (2026-12-11, a general sentence, not the test sentence) the three spoken cases pass 9/9 on Gemma and 9/9 on Qwen over 3 runs ([`t21-voice-hint-gemma-2026-12-11.md`](evals/results/t21-voice-hint-gemma-2026-12-11.md), [`…-qwen-…`](evals/results/t21-voice-hint-qwen-2026-12-11.md)); text and screenshot cases were not re-run (the hint only reaches speech recognition). Not fixed: with the male Bulgarian test voice Whisper still mishears "над отзивите", and once took a Bulgarian clip for English (sentences outside the evals). Gemma's text miss: an approval that came with a question was answered correctly and no ticket was made, but the reply offered the ticket with "Tell me if you want it!" instead of a question, which the check requires. One run, one attempt per case, on 2026-12-04; with this many cases the interval is wide, so one or two cases between runs are within noise. `--repeat 3` reports pass^k (the cases that pass in every run). Per-case tables: [`evals/results/t21-s2-gemma-record.md`](evals/results/t21-s2-gemma-record.md), [`t21-s2-gemma-voice.md`](evals/results/t21-s2-gemma-voice.md), [`t21-s2-qwen.md`](evals/results/t21-s2-qwen.md). Qwen runs as Unsloth's UD-Q3_K_XL quantisation since 2026-12-04 (Q3_K_M before it: 22/22 at 87.1 s per turn).
 
 **Replayed in CI without a GPU:** Gemma's answers for the 25 text and screenshot cases are recorded in [`evals/recordings/gemma.json`](evals/recordings/gemma.json) (`--record`). The CI job `replay` runs the same cases against that tape (`--replay`): with the model's answers held fixed, the agent loop, the tools, the guardrails, the sign-off gate and the checks must give the recorded outcomes (24/25), and a request that changed (a prompt, a tool schema, a tool result) fails the job until the tape is recorded again. Spoken cases are not on the tape (no speech services in CI).
 

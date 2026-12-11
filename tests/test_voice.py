@@ -45,6 +45,18 @@ def test_transcription_uses_the_detected_language_and_its_vocabulary(monkeypatch
     assert model.transcribe_kwargs["initial_prompt"] == config.WHISPER_PROMPTS["bg"]
 
 
+
+def test_the_bulgarian_hint_has_the_words_of_a_reorder_command():
+    """A reorder is said as "move X above / below / before / after Y", with the sections in the definite form. Without
+    those words in the hint Whisper heard "над услугите" as "на дослугите" and "под отзивите" in Latin letters
+    (edge-tts voices, 2026-12-11), so the agent got no section name to work with."""
+    hint = config.WHISPER_PROMPTS["bg"].lower()
+    words = set(hint.replace(",", " ").replace(".", " ").replace(":", " ").split())
+    for word in ("премести", "над", "под", "преди", "след"):
+        assert word in words, word
+    for section in ("услугите", "отзивите", "контактите"):    # services, testimonials, contact (reorder_sections)
+        assert section in words, section
+
 def test_whisper_is_loaded_once_and_only_when_first_needed(monkeypatch):
     created = []
     monkeypatch.setattr(faster_whisper, "WhisperModel", lambda *args, **kwargs: created.append(kwargs) or object())
