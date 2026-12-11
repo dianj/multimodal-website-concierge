@@ -2,8 +2,8 @@
 
 [![tests](https://github.com/dianj/multimodal-website-concierge/actions/workflows/tests.yml/badge.svg)](https://github.com/dianj/multimodal-website-concierge/actions/workflows/tests.yml) ![Python 3.12](https://img.shields.io/badge/python-3.12-blue) ![License: MIT](https://img.shields.io/badge/license-MIT-green)
 
-> **Complete portfolio demo** · verified 2026-12-04: 168 tests, 93 % line coverage, ruff clean; real-model evals
-> Gemma 4 26B **26/28**, Qwen 3.8 27B **27/28** (text, screenshots and spoken requests); CI replays recorded model
+> **Complete portfolio demo** · verified 2026-12-11: 169 tests, 93 % line coverage, ruff clean; real-model evals
+> (2026-12-04) Gemma 4 26B **26/28**, Qwen 3.8 27B **27/28** (text, screenshots and spoken requests); CI replays recorded model
 > answers without a GPU.
 
 An agentic, multimodal CMS assistant that lets non-technical clients update their website by chatting, speaking, or attaching screenshots, content briefs and brand-guideline "Skill" files. The LLM never writes HTML or CSS. It changes a validated JSON site state through 14 guarded tools. Every change is versioned in SQLite, with Undo and Redo. Approved changes, and requests the agent cannot handle, become developer tickets.
@@ -83,7 +83,7 @@ Configuration through environment variables: `LLM_BASE_URL`, `LLM_MODEL`, `LLM_C
 
 ## Testing
 
-**Deterministic tests: 168 tests, about 35 s, no GPU needed, 93% line coverage** (`pytest --cov`). A small scripted fake of LM Studio (`tests/fake_lmstudio.py`) replaces the LLM, so the agent loop, tools, guardrails, versioning and UI are tested the same way on every run. The same tests run in CI on every push.
+**Deterministic tests: 169 tests, about 35 s, no GPU needed, 93% line coverage** (`pytest --cov`). A small scripted fake of LM Studio (`tests/fake_lmstudio.py`) replaces the LLM, so the agent loop, tools, guardrails, versioning and UI are tested the same way on every run. The same tests run in CI on every push.
 
 | Suite | What it covers |
 |---|---|

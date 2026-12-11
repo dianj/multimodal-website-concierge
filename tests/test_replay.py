@@ -62,3 +62,25 @@ def test_a_frozen_clock_makes_ticket_times_repeatable(monkeypatch):
     ticket = json.loads(tickets.get_ticket_status("CR-0001"))["ticket"]
     assert ticket["created_at"] == ticket["updated_at"] == "2026-12-04T10:00:00"
     assert "2026-12-04 10:00" in tickets.get_ticket(1)["ticket_markdown"]
+
+
+def test_the_same_request_twice_replays_both_answers_in_order(fake_lm, tmp_path):
+    """Two eval cases can open with the same request and the model may answer it differently each time; each case's
+    next request is built on its own answer. One answer per key let the second overwrite the first (found in the
+    restaurant's recording, T22 Sprint 2; this copy had the same code)."""
+    fake_lm.script(reply="First answer.")
+    fake_lm.script(reply="Second answer.")
+    tape_file = tmp_path / "tape.json"
+
+    def ask(tape) -> str:
+        answer = httpx.post(f"{tape.base_url}/chat/completions", json=BODY, timeout=10).json()
+        return answer["choices"][0]["message"]["content"]
+
+    with ModelTape("record", tape_file, upstream=fake_lm.base_url) as tape:
+        recorded = [ask(tape), ask(tape)]
+    with ModelTape("replay", tape_file) as tape:
+        replayed = [ask(tape), ask(tape)]
+        third = httpx.post(f"{tape.base_url}/chat/completions", json=BODY, timeout=10)
+    assert recorded == replayed == ["First answer.", "Second answer."]
+    assert b"\r\n" not in tape_file.read_bytes()                     # the repository keeps LF line endings
+    assert third.status_code == 500 and len(tape.misses) == 1     # asked more often than recorded

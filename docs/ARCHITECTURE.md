@@ -301,7 +301,7 @@ vendored, MPL-2.0).
 
 ## 11. Tests and evals
 
-**Deterministic tests** (168, 18 of them Playwright; about 35 s; no GPU and no LM Studio needed; the README lists the suites):
+**Deterministic tests** (169, 18 of them Playwright; about 35 s; no GPU and no LM Studio needed; the README lists the suites):
 ```powershell
 pip install -r requirements-dev.txt
 python -m pytest --browser-channel msedge   # local run on the installed Edge
@@ -330,7 +330,7 @@ python -m pytest                            # needs: python -m playwright instal
 * Outcomes are **pass**, **fail** (wrong behaviour) or **error** (LM Studio or infrastructure problem; not counted as a model failure). A case with an error is retried once, after reloading the model.
 * **Do not edit `.py` files while evals run** if a dev server with `--reload` is running. Its restart re-loads Gemma, which unloads the model under evaluation.
 * **Last run (2026-12-04):** 28 cases, Gemma 4 26B 26/28 (Wilson 77–98 %, median 15.6 s per turn), Qwen 3.8 27B UD-Q3_K_XL 27/28 (82–99 %, 16.2 s); both miss the spoken "над услугите" (Whisper), Gemma one approval-with-question reply without a question mark (`evals/results/t21-s2-*.md`). `--repeat N` gives pass^k. `--case-file`, `--results-dir` and `--output` run a set kept outside the repo (the held-out set).
-* **Record / replay:** `--record evals/recordings/gemma.json` (one model, one run) keeps every model answer keyed by the SHA-256 of the request; `--replay` answers from it with no LM Studio (CI job `replay`). Spoken cases are left out. The clock is frozen while taping (`FROZEN_NOW`), because ticket times reach the model. After a prompt, tool-schema or tool-result change the replay fails on purpose: record the tape again.
+* **Record / replay:** `--record evals/recordings/gemma.json` (one model, one run) keeps every model answer keyed by the SHA-256 of the request (a list per key, in order: two cases can send the same request and get different answers); `--replay` answers from it, the n-th time a request comes with its n-th answer, with no LM Studio (CI job `replay`). Spoken cases are left out. The clock is frozen while taping (`FROZEN_NOW`), because ticket times reach the model. After a prompt, tool-schema or tool-result change the replay fails on purpose: record the tape again.
 * Results go to `evals/results/latest.md`, which is committed. A per-reply JSON file is also written but ignored by git.
 
 ## 12. Gotchas

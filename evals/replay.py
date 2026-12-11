@@ -2,9 +2,11 @@
 
 A small HTTP server stands in front of the model at `LLM_BASE_URL`. In **record** mode it forwards every
 `/chat/completions` request to LM Studio and keeps each successful answer under a key: the SHA-256 of the request
-body as canonical JSON (model, messages, schema, temperature, token limit, logprobs ...). In **replay** mode it
-answers from that tape only; a request it has not seen gets HTTP 500 and is counted as a miss. The decision gates use
-the same endpoint, so their answers are recorded too.
+body as canonical JSON (model, messages, schema, temperature, token limit, logprobs ...). The same request can come
+more than once (two eval cases that open with the same message) and the model may answer it differently each time,
+so every answer is kept, in order. In **replay** mode it answers from that tape only, the n-th time a request comes
+with its n-th answer; a request it has not seen (or more often than recorded) gets HTTP 500 and is counted as a
+miss. The decision gates use the same endpoint, so their answers are recorded too.
 
     python evals/run_evals.py --models gemma-4-26b-a4b-it --record evals/recordings/gemma.json
     python evals/run_evals.py --replay evals/recordings/gemma.json      # no LM Studio, no GPU (CI)
@@ -42,7 +44,8 @@ class ModelTape:
         if mode == "record" and not upstream:
             raise ValueError("recording needs the upstream model URL")
         self.mode, self.path, self.upstream = mode, Path(path), (upstream or "").rstrip("/")
-        self.responses: dict[str, dict] = {}
+        self.responses: dict[str, list[dict]] = {}   # request key -> the answers, in the order they came
+        self.served: dict[str, int] = {}             # replay: how many answers of each key were given
         self.meta: dict = {}
         self.misses: list[dict] = []
         self.lock = threading.Lock()
@@ -80,7 +83,7 @@ class ModelTape:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         data = {"recorded": date.today().isoformat(), **self.meta,
                 "responses": dict(sorted(self.responses.items()))}
-        self.path.write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        self.path.write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
 
     # --- HTTP ----------------------------------------------------------------------------------------------------
 
@@ -88,9 +91,12 @@ class ModelTape:
         key = request_key(body)
         if self.mode == "replay":
             with self.lock:
-                found = self.responses.get(key)
+                answers, n = self.responses.get(key, []), self.served.get(key, 0)
+                found = answers[n] if n < len(answers) else None
                 if found is None:
                     self.misses.append(request_summary(body))
+                else:
+                    self.served[key] = n + 1
             return (200, found) if found is not None else (500, {"error": "not recorded: the request changed"})
         request = urllib.request.Request(f"{self.upstream}{path.removeprefix('/v1')}", data=body, method="POST",
                                          headers={"Content-Type": "application/json"})
@@ -103,7 +109,7 @@ class ModelTape:
             return 502, {"error": f"model not reachable: {exc}"}
         if status == 200:
             with self.lock:
-                self.responses[key] = answer
+                self.responses.setdefault(key, []).append(answer)
         return status, answer
 
     def _handler(self):
