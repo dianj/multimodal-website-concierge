@@ -11,9 +11,12 @@ from concierge import config, voice
 
 
 class FakeWhisper:
-    def __init__(self, probs=None, fail_detection=False, text=" Change the colour "):
+    def __init__(self, probs=None, fail_detection=False, text=" Change the colour ", per_language=None):
+        """per_language: {language: (text, avg_logprob)} for clips whose language has to be decided by transcribing."""
         self.probs, self.fail_detection, self.text = probs or {}, fail_detection, text
+        self.per_language = per_language or {}
         self.transcribe_kwargs = None
+        self.transcribed: list[str] = []
 
     def detect_language(self, audio, **kwargs):
         if self.fail_detection:
@@ -22,14 +25,42 @@ class FakeWhisper:
 
     def transcribe(self, audio, language, **kwargs):
         self.transcribe_kwargs = {"language": language, **kwargs}
-        return [type("Segment", (), {"text": part})() for part in self.text.split("|")], None
+        self.transcribed.append(language)
+        text, logprob = self.per_language.get(language, (self.text, -0.3))
+        return [type("Segment", (), {"text": part, "avg_logprob": logprob})() for part in text.split("|")], None
 
 
-def test_language_detection_only_compares_supported_languages():
-    # Short Bulgarian clips often come back as Russian; only English and Bulgarian are compared.
-    model = FakeWhisper({"ru": 0.6, "bg": 0.3, "en": 0.1})
-    assert voice.pick_supported_language(model, "AUDIO") == "bg"
-    assert voice.pick_supported_language(FakeWhisper({"en": 0.2, "de": 0.7}), "AUDIO") == "en"
+def test_language_detection_is_trusted_only_when_a_supported_language_is_clear():
+    assert voice.pick_supported_language(FakeWhisper({"bg": 0.91, "ru": 0.05, "en": 0.01}), "AUDIO") == "bg"
+    assert voice.pick_supported_language(FakeWhisper({"en": 0.97, "bg": 0.0}), "AUDIO") == "en"
+    # Short Bulgarian clips come back as Russian, Italian, Czech ...; an accented English one as German: undecided.
+    assert voice.pick_supported_language(FakeWhisper({"ru": 0.6, "bg": 0.3, "en": 0.1}), "AUDIO") is None
+    assert voice.pick_supported_language(FakeWhisper({"en": 0.2, "de": 0.7}), "AUDIO") is None
+
+
+def test_an_unclear_clip_is_transcribed_in_both_languages_and_the_surer_one_wins(monkeypatch):
+    """Measured with the edge-tts test voices (2026-12-11): "Да." gave ru 0.25, en 0.19, bg 0.00 and "Премести
+    контактите под отзивите." it 0.52, en 0.02, bg 0.01, so comparing only bg with en chose English and the Bulgarian
+    request came back in Latin letters. When neither supported language is clear, Whisper's own score of each
+    transcript decides."""
+    monkeypatch.setattr(faster_whisper, "decode_audio", lambda path: "AUDIO")
+    model = FakeWhisper({"ru": 0.25, "en": 0.19, "bg": 0.0},
+                        per_language={"bg": (" Да. ", -0.25), "en": (" Dah. ", -1.4)})
+    monkeypatch.setattr(voice, "get_whisper_model", lambda: model)
+    assert voice.transcribe_audio("clip.webm") == ("Да.", "bg")
+    assert sorted(model.transcribed) == ["bg", "en"]
+
+    accented = FakeWhisper({"de": 0.7, "en": 0.2},
+                           per_language={"bg": (" Ейпрув ", -1.6), "en": (" Approve ", -0.4)})
+    monkeypatch.setattr(voice, "get_whisper_model", lambda: accented)
+    assert voice.transcribe_audio("clip.webm") == ("Approve", "en")
+
+
+def test_a_clear_clip_is_transcribed_once(monkeypatch):
+    monkeypatch.setattr(faster_whisper, "decode_audio", lambda path: "AUDIO")
+    model = FakeWhisper({"bg": 0.98, "ru": 0.01}, text=" Отмени ")
+    monkeypatch.setattr(voice, "get_whisper_model", lambda: model)
+    assert voice.transcribe_audio("clip.webm") == ("Отмени", "bg") and model.transcribed == ["bg"]
 
 
 def test_language_detection_failure_falls_back_to_the_primary_language():

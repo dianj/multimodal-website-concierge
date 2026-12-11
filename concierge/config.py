@@ -39,6 +39,10 @@ TTS_ATTEMPT_TIMEOUT = 15
 MAX_BRIEF_TTS_CHARS = 500
 # English is the primary language; Bulgarian is fully supported.
 PRIMARY_LANGUAGE = "en"
+# Whisper's language guess is used only when English or Bulgarian reaches this probability; below it the clip is
+# transcribed in both and the surer transcript wins (edge-tts voices: English clips 0.97+, failed Bulgarian
+# ones < 0.02).
+LANGUAGE_CLEAR = 0.5
 SUPPORTED_LANGUAGES = ("en", "bg")
 # Domain vocabulary hints for Whisper (per language): improve recognition of website-editing terms.
 WHISPER_PROMPTS = {

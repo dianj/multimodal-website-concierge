@@ -5,6 +5,7 @@ import threading
 
 from .config import (
     DEFAULT_VOICE_GENDER,
+    LANGUAGE_CLEAR,
     MAX_AUDIO_SECONDS,
     PRIMARY_LANGUAGE,
     SUPPORTED_LANGUAGES,
@@ -35,18 +36,31 @@ def get_whisper_model():
             _whisper_model = WhisperModel(WHISPER_MODEL_SIZE, device="cpu", compute_type="int8")
         return _whisper_model
 
-def pick_supported_language(model, audio) -> str:
-    """Detect the spoken language, restricted to the supported ones (English or Bulgarian).
+def pick_supported_language(model, audio) -> str | None:
+    """The spoken language when Whisper is clear about it (English or Bulgarian), else None.
 
-    Whisper sometimes labels short Bulgarian clips as Russian/Macedonian/Slovenian, so instead of
-    trusting the top label we compare only the probabilities of the supported languages.
+    Whisper labels short Bulgarian clips as Russian, Italian, Czech ... and accented English as German, so only the
+    supported languages count, and only when one of them reaches LANGUAGE_CLEAR. Below that, comparing the two small
+    numbers picked English for "Да." (en 0.19, bg 0.00); transcribe_audio then lets the transcripts decide.
     """
     try:
         _, _, all_probs = model.detect_language(audio, vad_filter=True)
         probs = dict(all_probs)
-        return max(SUPPORTED_LANGUAGES, key=lambda lang: probs.get(lang, 0.0))
     except Exception:
         return PRIMARY_LANGUAGE
+    best = max(SUPPORTED_LANGUAGES, key=lambda lang: probs.get(lang, 0.0))
+    return best if probs.get(best, 0.0) >= LANGUAGE_CLEAR else None
+
+
+def _transcribe(model, audio, language: str) -> tuple[str, float]:
+    """The transcript in one language and Whisper's mean log-probability for it (higher = surer)."""
+    segments = list(model.transcribe(
+        audio, language=language, vad_filter=True, beam_size=5, initial_prompt=WHISPER_PROMPTS[language]
+    )[0])
+    text = " ".join(segment.text.strip() for segment in segments).strip()
+    score = sum(s.avg_logprob for s in segments) / len(segments) if segments else float("-inf")
+    return text, score
+
 
 def transcribe_audio(path: str):
     from faster_whisper import decode_audio
@@ -56,11 +70,13 @@ def transcribe_audio(path: str):
         raise AudioTooLong(len(audio) / SAMPLE_RATE)
     model = get_whisper_model()
     language = pick_supported_language(model, audio)
-    segments, _ = model.transcribe(
-        audio, language=language, vad_filter=True, beam_size=5, initial_prompt=WHISPER_PROMPTS[language]
-    )
-    text = " ".join(segment.text.strip() for segment in segments).strip()
-    return text, language
+    if language:
+        return _transcribe(model, audio, language)[0], language
+    # Unclear (usually a short clip): transcribe in both languages, keep the one Whisper is surer of.
+    results = {lang: _transcribe(model, audio, lang) for lang in SUPPORTED_LANGUAGES}
+    language = max(SUPPORTED_LANGUAGES, key=lambda lang: results[lang][1])
+    return results[language][0], language
+
 
 def clean_for_speech(text: str) -> str:
     text = re.sub(r"```.*?```", " ", text, flags=re.S)           # drop code blocks

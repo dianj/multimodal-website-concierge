@@ -277,7 +277,7 @@ vendored, MPL-2.0).
 ## 9. Voice
 
 * **STT:** `POST /api/transcribe` uses faster-whisper `large-v3-turbo` on the CPU (int8). The model is lazy-loaded on the first request.
-  * The language is picked between **EN and BG** by `detect_language` probabilities. Short Bulgarian clips are otherwise sometimes labelled RU, MK or SL.
+  * The language is picked between **EN and BG** by `detect_language` probabilities, and only when one of them reaches `LANGUAGE_CLEAR` (0.5). Short Bulgarian clips are otherwise labelled RU, MK, SL, IT, CS ... ("Да.": ru 0.25, en 0.19, bg 0.00), and accented English DE. Below it the clip is transcribed in both languages and the transcript with the higher mean log-probability wins (only short, unclear clips pay for the second pass).
   * A per-language domain-vocabulary prompt improves recognition of editing terms, plus VAD.
   * Audio is limited to 15 MB.
 * **TTS:** `POST /api/tts` uses edge-tts, an **online Microsoft service**, so the reply text leaves the machine.
@@ -301,7 +301,7 @@ vendored, MPL-2.0).
 
 ## 11. Tests and evals
 
-**Deterministic tests** (170, 18 of them Playwright; about 35 s; no GPU and no LM Studio needed; the README lists the suites):
+**Deterministic tests** (172, 18 of them Playwright; about 35 s; no GPU and no LM Studio needed; the README lists the suites):
 ```powershell
 pip install -r requirements-dev.txt
 python -m pytest --browser-channel msedge   # local run on the installed Edge
