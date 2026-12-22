@@ -25,7 +25,18 @@ Please open a GitHub issue, or, for anything that should not be public, use GitH
 - The Docker base image is pinned by digest, and the build applies the Debian security updates published since then.
   CI scans the built image with Trivy (run from its own image, pinned by digest) and fails on any HIGH or CRITICAL
   finding that has a fix.
-- CI runs `pip-audit` on the lock and fails on any known vulnerability. No advisories are ignored.
+- CI runs `pip-audit` on the lock and fails on any known vulnerability that is not listed below.
+
+## Known advisories accepted for now
+
+| Advisory | Package | Why it is accepted for now |
+|---|---|---|
+| CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9) | pillow 13.0.0 | `ImageMath` integer divide or modulo of `INT32_MIN` by `-1` crashes the process (a mode-`I` image from a crafted TIFF). |
+
+The app uses pillow only to open an uploaded image and scale it down before it goes to the model
+(`concierge/images.py`: `Image.open`, `thumbnail`); it never calls `ImageMath`, and neither do its dependencies. No
+fixed pillow version exists yet (2026-12-22): CI ignores this advisory until one does; then remove the ignore and
+upgrade pillow in the lock.
 
 ## What the app does about its own risks
 
