@@ -138,3 +138,27 @@ def test_health_still_answers_when_lm_studio_is_down(client, monkeypatch):
     response = client.get("/api/health")
     assert response.status_code == 200
     assert response.json()["llm"] == {"reachable": False, "model_loaded": False}
+
+
+def test_health_does_not_create_a_missing_database(client, monkeypatch, tmp_path):
+    """A health check only reads: a missing database file is reported, not created empty."""
+    missing = tmp_path / "gone.db"
+    monkeypatch.setattr(config, "DB_PATH", str(missing))
+    response = client.get("/api/health")
+    assert response.status_code == 503
+    assert response.json()["database"] == {"ok": False, "version": None}
+    assert not missing.exists()
+
+
+def test_health_does_not_write_a_baseline_into_an_emptied_database(client):
+    """A database whose versions were removed is reported as having none; the check does not insert a new baseline."""
+    import sqlite3
+    conn = sqlite3.connect(config.DB_PATH)
+    conn.execute("DELETE FROM site_versions")
+    conn.commit()
+    conn.close()
+    data = client.get("/api/health").json()
+    assert data["database"] == {"ok": True, "version": None}
+    conn = sqlite3.connect(config.DB_PATH)
+    assert conn.execute("SELECT COUNT(*) FROM site_versions").fetchone()[0] == 0
+    conn.close()

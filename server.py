@@ -38,7 +38,7 @@ from concierge.config import (
     UI_DIR,
     WHISPER_MODEL_SIZE,
 )
-from concierge.db import get_latest_state, init_db
+from concierge.db import get_latest_state, init_db, latest_version_read_only
 from concierge.images import downscale_image
 from concierge.lmstudio import ensure_default_model_on_startup, list_available_models, model_state, switch_model
 from concierge.tickets import TICKET_STATUSES, get_ticket, list_tickets, parse_ticket_id, set_ticket_status
@@ -203,8 +203,7 @@ def api_health():
     except Exception:
         llm = {"reachable": False, "model_loaded": False}
     try:
-        ver_id, _ = get_latest_state()
-        database = {"ok": True, "version": ver_id}
+        database = {"ok": True, "version": latest_version_read_only()}   # reads only: no file, no baseline
     except Exception:
         log.exception("Health check: the site database could not be read")
         database = {"ok": False, "version": None}

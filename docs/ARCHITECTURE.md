@@ -145,7 +145,7 @@ Browser (index.html) ──HTTP──► FastAPI (server.py) ──► LM Studio
 | `POST /api/transcribe` · `POST /api/tts` | Voice: audio → text, text → MP3 (`gender`, `brief`) |
 | `GET /api/tickets` · `GET /api/tickets/{CR-XXXX}` · `POST /api/tickets/{CR-XXXX}/status` | Ticket panel: list (with `open_count`), details, status change |
 | `GET /api/versions/{n}/export` | An approved version as one HTML file; images linked by URL still load from their address (409 without a non-rejected approval ticket, 404 for an unknown version) |
-| `GET /api/health` | The app, LM Studio reachable and the active model loaded, the database, the voice stack; no internal addresses |
+| `GET /api/health` | The app, LM Studio reachable and the active model loaded, the database (opened read-only, so the check never writes), the voice stack; no internal addresses |
 | `GET /ui/site.js` · `GET /ui/site.css` | The site renderer and its styles |
 
 ---
@@ -301,7 +301,7 @@ vendored, MPL-2.0).
 
 ## 11. Tests and evals
 
-**Deterministic tests** (172, 18 of them Playwright; about 35 s; no GPU and no LM Studio needed; the README lists the suites):
+**Deterministic tests** (174, 18 of them Playwright; about 35 s; no GPU and no LM Studio needed; the README lists the suites):
 ```powershell
 pip install -r requirements-dev.txt
 python -m pytest --browser-channel msedge   # local run on the installed Edge

@@ -3,6 +3,7 @@ import json
 import sqlite3
 from contextlib import contextmanager
 from contextvars import ContextVar
+from pathlib import Path
 
 from . import clock, config
 from .site_state import DEFAULT_SITE_STATE, upgrade_state
@@ -96,6 +97,18 @@ def get_latest_state():
         row = conn.execute(query, (STATUS_ACTIVE, site)).fetchone()
     conn.close()
     return row[0], upgrade_state(json.loads(row[1]))
+
+def latest_version_read_only() -> int | None:
+    """The active version id for the health check, or None when the site has none. Opens the database read-only, so
+    a missing file raises instead of being created empty and an emptied table gets no new baseline."""
+    uri = Path(config.DB_PATH).resolve().as_uri() + "?mode=ro"
+    conn = sqlite3.connect(uri, uri=True)
+    try:
+        row = conn.execute("SELECT version_id FROM site_versions WHERE status = ? AND site_id = ? "
+                           "ORDER BY version_id DESC LIMIT 1", (STATUS_ACTIVE, current_site())).fetchone()
+    finally:
+        conn.close()
+    return row[0] if row else None
 
 def get_state(version_id: int) -> dict | None:
     """A stored version (any status), upgraded to the current schema."""

@@ -2,7 +2,7 @@
 
 [![tests](https://github.com/dianj/multimodal-website-concierge/actions/workflows/tests.yml/badge.svg)](https://github.com/dianj/multimodal-website-concierge/actions/workflows/tests.yml) ![Python 3.12](https://img.shields.io/badge/python-3.12-blue) ![License: MIT](https://img.shields.io/badge/license-MIT-green)
 
-> **Complete portfolio demo** · verified 2026-12-11: 172 tests, 93 % line coverage, ruff clean; real-model evals
+> **Complete portfolio demo** · verified 2026-12-23: 174 tests, 93 % line coverage, ruff clean; real-model evals
 > (2026-12-04) Gemma 4 26B **26/28**, Qwen 3.8 27B **27/28** (text, screenshots and spoken requests); spoken cases 9/9 · 9/9 after a Bulgarian speech-vocabulary fix (2026-12-11); CI replays recorded model
 > answers without a GPU.
 
@@ -83,7 +83,7 @@ Configuration through environment variables: `LLM_BASE_URL`, `LLM_MODEL`, `LLM_C
 
 ## Testing
 
-**Deterministic tests: 172 tests, about 35 s, no GPU needed, 93% line coverage** (`pytest --cov`). A small scripted fake of LM Studio (`tests/fake_lmstudio.py`) replaces the LLM, so the agent loop, tools, guardrails, versioning and UI are tested the same way on every run. The same tests run in CI on every push.
+**Deterministic tests: 174 tests, about 35 s, no GPU needed, 93% line coverage** (`pytest --cov`). A small scripted fake of LM Studio (`tests/fake_lmstudio.py`) replaces the LLM, so the agent loop, tools, guardrails, versioning and UI are tested the same way on every run. The same tests run in CI on every push.
 
 | Suite | What it covers |
 |---|---|
@@ -91,7 +91,7 @@ Configuration through environment variables: `LLM_BASE_URL`, `LLM_MODEL`, `LLM_C
 | `tests/test_contrast.py` (6) | The whole-site contrast audit, the review's probe sequences, stored problems that must not block other changes, and a property test (`hypothesis`) over random sequences of colour tool calls |
 | `tests/test_history.py`, `test_skills.py`, `test_sessions.py`, `test_concurrency.py` (3, 6, 5, 3) | History trimming over 30 turns; Skills only when chosen, replaced by name, capped and removable; session cap, cookieless polling, the per-address limit, one turn at a time; two editors at once lose no edit, stale saves refused, concurrent undos |
 | `tests/test_sign_off_gate.py`, `test_approval_evidence.py` (11, 5) | The sign-off gate with the assistant's previous message; the evidence stored in the approval ticket, one ticket per version, the diff since the last approved version, the model cannot write its own evidence |
-| `tests/test_api.py` (14) | Full chat turns over HTTP: tool execution, guardrail results passed back to the model, Skill injection, screenshots dropped from history, recovery after an LLM outage or timeout, tool-loop cap, model switching, `/api/health` with LM Studio up and down |
+| `tests/test_api.py` (16) | Full chat turns over HTTP: tool execution, guardrail results passed back to the model, Skill injection, screenshots dropped from history, recovery after an LLM outage or timeout, tool-loop cap, model switching, `/api/health` with LM Studio up and down (read-only: a missing or emptied database is reported, never created) |
 | `tests/test_uploads_and_errors.py` (7) | Audio over 60 s refused after decoding (Whisper never runs), no exception text in replies (chat, speech, model switch), large screenshots downscaled, small ones sent unchanged |
 | `tests/test_export.py`, `test_sites.py` (6, 6) | Export only for a version with a non-rejected approval, one self-contained file, site text cannot close the embedded state script; versions, undo/redo, tickets and exports stay inside one site; an old database becomes the default site |
 | `tests/test_replay.py`, `test_eval_runner.py`, `test_eval_stats.py`, `test_supply_chain.py` (3, 3, 7, 3) | Record and replay of model answers (an agent turn, a changed request is a miss, a frozen clock), the eval runner's `--record` / `--replay`, Wilson intervals and pass^k, the lock in step with the requirements |
