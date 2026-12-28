@@ -1,6 +1,8 @@
 """Unit tests for the agent tools and guardrails (no browser, no LLM)."""
 import json
 
+import pytest
+
 from concierge import db, registry, site_state, tickets, tool_schemas, tools, voice
 
 
@@ -39,6 +41,26 @@ def test_theme_rejects_non_hex_values():
 
 def test_mandatory_contact_fields_cannot_be_emptied():
     assert call(tools.update_text_content, "contact", "phone", "   ")["status"] == "blocked_by_guardrail"
+
+
+@pytest.mark.parametrize(("field", "value"), [
+    ("email", "-"), ("email", "not available"), ("email", "няма"), ("email", "office@"), ("email", "(at) shop.example"),
+    ("phone", "-"), ("phone", "n/a"), ("phone", "скрит"), ("phone", "0000"), ("phone", "call 24/7")])
+def test_a_contact_field_cannot_be_replaced_by_something_else(field, value):
+    """Emptying was refused, but a dash removed the e-mail just the same."""
+    before = state()["sections"]["contact"][field]
+    result = call(tools.update_text_content, "contact", field, value)
+    assert result["status"] == "blocked_by_guardrail" and "cannot be removed" in result["reason"]
+    assert state()["sections"]["contact"][field] == before
+
+
+@pytest.mark.parametrize(("field", "value"), [
+    ("email", "hello@bakery.example"), ("email", "поръчки@пекарна.example"), ("email", "Office: a.b+c@shop.co.example"),
+    ("phone", "+359 2 555 0101"), ("phone", "02/444-55-66"), ("phone", "0700 12 345 (Mon - Fri)"),
+    ("phone", "112 233")])
+def test_real_contact_details_are_accepted(field, value):
+    assert call(tools.update_text_content, "contact", field, value)["status"] == "success"
+    assert state()["sections"]["contact"][field] == value
 
 
 def test_list_fields_cannot_be_overwritten_with_text():

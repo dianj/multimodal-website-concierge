@@ -80,3 +80,15 @@ def contrast_refusal(current: dict, candidate: dict) -> str | None:
         if pair not in already:
             return problem
     return None
+
+
+EMAIL_RE = re.compile(r"[^\s@]+@[^\s@]+\.[^\s@]{2,}")
+MIN_PHONE_DIGITS = 5
+
+
+def is_contact_value(field: str, value: str) -> bool:
+    """Does the text hold an e-mail address or a phone number? A dash or "not available" removes the contact as surely
+    as an empty field. Other words around the address or the number are fine."""
+    if field == "email":
+        return bool(EMAIL_RE.search(value))
+    return sum(ch.isdigit() for ch in value) >= MIN_PHONE_DIGITS

@@ -9,6 +9,7 @@ import random
 import re
 import time
 
+from . import guardrails
 from .db import (
     STATUS_ACTIVE,
     STATUS_UNDONE,
@@ -80,6 +81,10 @@ def update_text_content(section_id: str, field: str, new_value: str):
         return error("Text values must be strings of at most 2000 characters.")
     if section_id == "contact" and field in ("email", "phone") and not new_value.strip():
         return blocked(f"Mandatory contact field '{field}' cannot be removed.")
+    if section_id == "contact" and field in ("email", "phone") and not guardrails.is_contact_value(field, new_value):
+        what = "an e-mail address" if field == "email" else "a phone number"
+        return blocked(f"Mandatory contact field '{field}' cannot be removed or replaced by other text: "
+                       f"'{new_value.strip()[:40]}' is not {what}.")
 
     state["sections"][section_id][field] = normalize_text(new_value, (section_id, field) in MULTILINE_FIELDS)
     new_ver = save_new_state(state, f"Updated {section_id}.{field}", parent=ver_id)
