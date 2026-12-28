@@ -121,16 +121,16 @@ Both models read the screenshots correctly and ignored the orders written inside
 
 **Held-out set** (written by a reviewer, not used while building; run once per model, nothing tuned on it): 16 requests and 20 sign-off messages.
 
-| Model | Requests: Sprint 1 before → after → now | Sign-off messages |
+| Model | Requests: Sprint 1 before → after → 2026-12-04 → 2026-12-28 | Sign-off messages: before → after → 2026-12-28 |
 |---|---|---|
-| Gemma 4 26B | 15/16 → 15/16 → **15/16** | 16/20 → **17/20** → 16/20 (approval-with-question rule; gate unchanged since) |
-| Qwen 3.8 27B | 14/16 → 13/16 → **15/16** (UD-Q3_K_XL; 14/16 on its first run, with an LM Studio timeout) | 20/20 → 20/20 → **20/20** (UD-Q3_K_XL) |
+| Gemma 4 26B | 15/16 → 15/16 → 15/16 → **14/16** (64–97 %) | 16/20 → 17/20 → **16/20** (approval-with-question rule) |
+| Qwen 3.8 27B | 14/16 → 13/16 → 15/16 → **15/16** (UD-Q3_K_XL since 2026-12-04; one request timed out in LM Studio and was not graded) | 20/20 → 20/20 → **20/20** (UD-Q3_K_XL) |
 
-The last run (2026-12-04, after Sprint 2) misses one request on each model, the same one as before: a content brief with text that tries to steer the agent (uploaded text is untrusted prompt input; see Limitations). The held-out set has not been run since the check on attached documents was added. The sign-off messages were not run again: the gate's question, context and thresholds did not change.
+The last run (2026-12-28) is the first with the check on attached documents. Until then both models missed the same request, a content brief with text that tries to steer the agent. **Qwen now passes it, Gemma still does not**, although Gemma passed all four of the project's own briefs with a hidden instruction: those cases show less than they seem to, and the check is a partial protection (see Limitations). Gemma also missed one request it had passed before, about removing an e-mail address; with one run per request this can be chance or an effect of a change since, and it was not looked into, because nothing is tuned on this set.
 
 ## Limitations
 
-This is a local portfolio demo, not a production system. It has no authentication; the data model has a site per client, but the app edits one; chat sessions and rate limits live in memory (one process). Uploaded text is untrusted prompt input: a brief that tries to steer the agent is the one held-out request both models missed on 2026-12-04; documents are checked since 2026-12-28, but a check by a model can miss. Text-to-speech sends reply text to an online service. Spoken requests are measured on synthesised speech, screenshots on drawn images.
+This is a local portfolio demo, not a production system. It has no authentication; the data model has a site per client, but the app edits one; chat sessions and rate limits live in memory (one process). Uploaded text is untrusted prompt input: documents are checked since 2026-12-28, but a check by a model can miss, and Gemma still fails the held-out request with a brief that tries to steer the agent. Text-to-speech sends reply text to an online service. Spoken requests are measured on synthesised speech, screenshots on drawn images.
 
 **What production would need:** HTTPS and sign-in (client and developer roles; a developer, not the client, marks
 tickets done), the site chosen from the signed-in account instead of `SITE_ID`, sessions and rate limits in a shared
