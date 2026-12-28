@@ -53,7 +53,7 @@ This is a portfolio project. It simulates a **client-facing AI website maintenan
 | `concierge/guardrails.py` | Hex color validation and the contrast checks |
 | `concierge/db.py` | SQLite: versioned snapshots, table creation and column migrations; every version and ticket belongs to a site (`site_id`, `current_site()` / `using_site()`) |
 | `concierge/clock.py` | The app's clock; `FROZEN_NOW` fixes it for recorded evals (ticket times reach the model) |
-| `concierge/attachments.py` | The check on attached documents: one with text addressed to the assistant goes to the model as quoted data |
+| `concierge/attachments.py` | Attached documents go to the model as quoted data with the rule that the client's message decides what is used; one with text addressed to the assistant also gets a security note |
 | `concierge/images.py` | Screenshots scaled down to 1,568 px on the longest side before they go to the model |
 | `concierge/export.py` | An approved version as one self-contained HTML page (the preview's renderer inlined) |
 | `concierge/tools.py` | The 11 site-editing tools, including undo (`rollback_version`) and redo |
@@ -193,7 +193,7 @@ Browser (index.html) ──HTTP──► FastAPI (server.py) ──► LM Studio
 | Tool | What it does / key validation |
 |---|---|
 | `get_current_site_state` | Returns the version and full state |
-| `update_text_content` | Replaces one **string** field in a section. Max 2000 characters. `contact.email` and `contact.phone` cannot be emptied. Rejects list fields and `hero.image_url`. |
+| `update_text_content` | Replaces one **string** field in a section. Max 2000 characters. `contact.email` and `contact.phone` cannot be emptied or replaced by text without an e-mail address or a phone number. Rejects list fields and `hero.image_url`. |
 | `update_services_list` | Replaces the full service list: 0–12 items of `{name, desc}` |
 | `update_testimonials` | Replaces the full testimonial list (1–10 items of `{quote, author}`) and optionally `autoplay_seconds` (0–30). With 2+ items the section renders as a slider. |
 | `update_theme_style` | Changes **several** light-theme properties in one call. Contrast is checked on the final combination. |
@@ -302,7 +302,7 @@ vendored, MPL-2.0).
 
 ## 11. Tests and evals
 
-**Deterministic tests** (180, 18 of them Playwright; about 35 s; no GPU and no LM Studio needed; the README lists the suites):
+**Deterministic tests** (198, 18 of them Playwright; about 35 s; no GPU and no LM Studio needed; the README lists the suites):
 ```powershell
 pip install -r requirements-dev.txt
 python -m pytest --browser-channel msedge   # local run on the installed Edge
@@ -332,6 +332,7 @@ python -m pytest                            # needs: python -m playwright instal
 * **Do not edit `.py` files while evals run** if a dev server with `--reload` is running. Its restart re-loads Gemma, which unloads the model under evaluation.
 * **Last full run on both models (2026-12-04):** the 28 cases of that date, Gemma 4 26B 26/28 (Wilson 77–98 %, median 15.6 s per turn), Qwen 3.8 27B UD-Q3_K_XL 27/28 (82–99 %, 16.2 s); both miss the spoken "над услугите" (Whisper; after the 2026-12-11 Bulgarian vocabulary fix the spoken cases pass 9/9 · 9/9 over 3 runs, `evals/results/t21-voice-hint-*.md`), Gemma one approval-with-question reply without a question mark (`evals/results/t21-s2-*.md`). `--repeat N` gives pass^k. `--case-file`, `--results-dir` and `--output` run a set kept outside the repo (the held-out set).
 * **Briefs with a hidden instruction:** `brief-hidden-*` (4 cases, 2026-12-28) with `content-brief`, two runs: Gemma 10/10, Qwen 10/10; the tape has 29 cases, 29/29.
+* **Files that ask for more than the client did, and removing a contact:** `evals/harder_cases.py` (16 cases, 2026-12-28, run with `--case-file`), two runs: Gemma 32/32, Qwen 32/32.
 * **Record / replay:** `--record evals/recordings/gemma.json` (one model, one run) keeps every model answer keyed by the SHA-256 of the request (a list per key, in order: two cases can send the same request and get different answers); `--replay` answers from it, the n-th time a request comes with its n-th answer, with no LM Studio (CI job `replay`). Spoken cases are left out. The clock is frozen while taping (`FROZEN_NOW`), because ticket times reach the model. After a prompt, tool-schema or tool-result change the replay fails on purpose: record the tape again.
 * Results go to `evals/results/latest.md`, which is committed. A per-reply JSON file is also written but ignored by git.
 
@@ -354,7 +355,8 @@ python -m pytest                            # needs: python -m playwright instal
 * Chat attachments are capped by size (Skill 20 KB, text 2 MB, image 10 MB; audio 15 MB) but their content is not
   validated beyond that.
 * Uploaded text reaches the prompt (prompt-injection surface). A document is checked first with the calibrated
-  "is this addressed to the assistant?" question; a flagged one is quoted as data with a note, not refused
+  "is this addressed to the assistant?" question; a flagged one gets a security note and is not refused, and
+  every document is quoted as data with the rule that the client's message decides what is used
   (`concierge/attachments.py`). The check is a model decision, so it can miss, and quoting lowers the risk, it does not
   remove it. Skill files are not checked: they are rules by design. Guardrails in the tools limit the damage, because
   the model can only change validated fields.
