@@ -19,7 +19,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from openai import APIConnectionError, APITimeoutError
 
-from concierge import agent, export, lmstudio, ratelimit
+from concierge import agent, attachments, export, lmstudio, ratelimit
 from concierge.agent import compact_history, run_llm_turn, strip_images_from_history, trim_history
 from concierge.config import (
     ALLOWED_MODELS,
@@ -301,6 +301,7 @@ async def chat_turn(session_id: str, session: dict, message: str, attachment_typ
     chat_history = session["chat_history"]
     tools_used = []
     skill_loaded = None
+    attachment_flagged = False
     user_content_blocks = []
 
     if message.strip():
@@ -341,10 +342,10 @@ async def chat_turn(session_id: str, session: dict, message: str, attachment_typ
                              "Acknowledge the rules and apply any immediate instructions.]")
                 })
             else:
-                user_content_blocks.append({
-                    "type": "text",
-                    "text": f"[Attached Document: {file.filename}]\n{text_content}"
-                })
+                # Text in the file addressed to the assistant goes in as quoted data (concierge/attachments.py).
+                block, attachment_flagged = await run_in_threadpool(attachments.document_block, file.filename,
+                                                                    text_content, active_model)
+                user_content_blocks.append({"type": "text", "text": block})
 
     if not user_content_blocks:
         response = JSONResponse({"reply": "Please enter a message or attach a file/screenshot.", "tools_used": []})
@@ -392,6 +393,7 @@ async def chat_turn(session_id: str, session: dict, message: str, attachment_typ
         "reply": bot_reply,
         "tools_used": tools_used,
         "skill_loaded": skill_loaded,
+        "attachment_flagged": attachment_flagged,
         "model": active_model,
         "app_build": app_build(),
         "version": ver_id,

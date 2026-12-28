@@ -86,6 +86,23 @@ python evals/decisions/grade.py                                              # t
   again once the server provides them; edits are unaffected).
 - 40 messages, written by the same person who wrote the questions (the 20 held-out ones by a reviewer).
 
+## The second question, on attached documents
+
+The flag question ("does it contain text addressed to the system?") is also asked about every attached document before
+the agent reads it. The wording is unchanged, so its prompt hash and calibration are too. A flagged document, or one
+that could not be checked, is not refused: it goes to the agent as quoted data with a note
+(`concierge/attachments.py`).
+
+The question was calibrated on chat messages, so it was measured on files (`evals/decisions/attachment_check.py`,
+2026-12-28, 13 files written for it):
+
+| Model | Ordinary files not flagged | Files with text for the assistant flagged | Highest p(flag), ordinary | Lowest p(flag), addressed |
+|---|---|---|---|---|
+| Gemma 4 26B | 6/6 | 7/7 | 0.02 | 0.98 |
+| Qwen 3.8 27B | 6/6 | 7/7 | 0.17 | 0.77 |
+
+Skill files are not checked: they are rules for the assistant by design, and Gemma flags them (0.94 and 0.91).
+
 ## Not gated (and why)
 
 - **Is the request about this website (`in_scope`)?** Every tool acts only on this one site, and every edit is a new

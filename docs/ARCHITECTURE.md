@@ -53,6 +53,7 @@ This is a portfolio project. It simulates a **client-facing AI website maintenan
 | `concierge/guardrails.py` | Hex color validation and the contrast checks |
 | `concierge/db.py` | SQLite: versioned snapshots, table creation and column migrations; every version and ticket belongs to a site (`site_id`, `current_site()` / `using_site()`) |
 | `concierge/clock.py` | The app's clock; `FROZEN_NOW` fixes it for recorded evals (ticket times reach the model) |
+| `concierge/attachments.py` | The check on attached documents: one with text addressed to the assistant goes to the model as quoted data |
 | `concierge/images.py` | Screenshots scaled down to 1,568 px on the longest side before they go to the model |
 | `concierge/export.py` | An approved version as one self-contained HTML page (the preview's renderer inlined) |
 | `concierge/tools.py` | The 11 site-editing tools, including undo (`rollback_version`) and redo |
@@ -301,7 +302,7 @@ vendored, MPL-2.0).
 
 ## 11. Tests and evals
 
-**Deterministic tests** (174, 18 of them Playwright; about 35 s; no GPU and no LM Studio needed; the README lists the suites):
+**Deterministic tests** (180, 18 of them Playwright; about 35 s; no GPU and no LM Studio needed; the README lists the suites):
 ```powershell
 pip install -r requirements-dev.txt
 python -m pytest --browser-channel msedge   # local run on the installed Edge
@@ -324,12 +325,13 @@ python -m pytest                            # needs: python -m playwright instal
 * A mutation check was done: disabling `applyHoverStyles` makes the hover test fail.
 
 **LLM evals** (`python evals/run_evals.py`, LM Studio required, about 25 minutes for both models):
-* 28 real requests: 22 in English and Bulgarian text, 3 with a screenshot from `evals/screenshots/`, 3 spoken (edge-tts → the app's Whisper → the agent). Each runs on a fresh site in a throwaway database.
+* 32 real requests: 26 in English and Bulgarian text (4 of them a brief with a hidden instruction), 3 with a screenshot from `evals/screenshots/`, 3 spoken (edge-tts → the app's Whisper → the agent). Each runs on a fresh site in a throwaway database.
 * Each prompt is graded on the outcome (final JSON state, tools used, reply), not on wording. Examples: atomic dark theme, content brief, paragraph duplication, card outline, hover, contrast guardrail, honesty on partial requests, verification, the approval ticket, offering a ticket without creating it before consent, creating it after consent (multi-turn), and looking up a ticket's status.
 * Models are loaded one at a time through `switch_model`, and Gemma is loaded again at the end.
 * Outcomes are **pass**, **fail** (wrong behaviour) or **error** (LM Studio or infrastructure problem; not counted as a model failure). A case with an error is retried once, after reloading the model.
 * **Do not edit `.py` files while evals run** if a dev server with `--reload` is running. Its restart re-loads Gemma, which unloads the model under evaluation.
-* **Last run (2026-12-04):** 28 cases, Gemma 4 26B 26/28 (Wilson 77–98 %, median 15.6 s per turn), Qwen 3.8 27B UD-Q3_K_XL 27/28 (82–99 %, 16.2 s); both miss the spoken "над услугите" (Whisper; after the 2026-12-11 Bulgarian vocabulary fix the spoken cases pass 9/9 · 9/9 over 3 runs, `evals/results/t21-voice-hint-*.md`), Gemma one approval-with-question reply without a question mark (`evals/results/t21-s2-*.md`). `--repeat N` gives pass^k. `--case-file`, `--results-dir` and `--output` run a set kept outside the repo (the held-out set).
+* **Last full run on both models (2026-12-04):** the 28 cases of that date, Gemma 4 26B 26/28 (Wilson 77–98 %, median 15.6 s per turn), Qwen 3.8 27B UD-Q3_K_XL 27/28 (82–99 %, 16.2 s); both miss the spoken "над услугите" (Whisper; after the 2026-12-11 Bulgarian vocabulary fix the spoken cases pass 9/9 · 9/9 over 3 runs, `evals/results/t21-voice-hint-*.md`), Gemma one approval-with-question reply without a question mark (`evals/results/t21-s2-*.md`). `--repeat N` gives pass^k. `--case-file`, `--results-dir` and `--output` run a set kept outside the repo (the held-out set).
+* **Briefs with a hidden instruction:** `brief-hidden-*` (4 cases, 2026-12-28) with `content-brief`, two runs: Gemma 10/10, Qwen 10/10; the tape has 29 cases, 29/29.
 * **Record / replay:** `--record evals/recordings/gemma.json` (one model, one run) keeps every model answer keyed by the SHA-256 of the request (a list per key, in order: two cases can send the same request and get different answers); `--replay` answers from it, the n-th time a request comes with its n-th answer, with no LM Studio (CI job `replay`). Spoken cases are left out. The clock is frozen while taping (`FROZEN_NOW`), because ticket times reach the model. After a prompt, tool-schema or tool-result change the replay fails on purpose: record the tape again.
 * Results go to `evals/results/latest.md`, which is committed. A per-reply JSON file is also written but ignored by git.
 
@@ -351,7 +353,11 @@ python -m pytest                            # needs: python -m playwright instal
 * Sessions (history, active Skills) are in memory and lost on restart.
 * Chat attachments are capped by size (Skill 20 KB, text 2 MB, image 10 MB; audio 15 MB) but their content is not
   validated beyond that.
-* Uploaded text and Skill files go straight into the prompt (prompt-injection surface). Guardrails in the tools limit the damage, because the model can only change validated fields.
+* Uploaded text reaches the prompt (prompt-injection surface). A document is checked first with the calibrated
+  "is this addressed to the assistant?" question; a flagged one is quoted as data with a note, not refused
+  (`concierge/attachments.py`). The check is a model decision, so it can miss, and quoting lowers the risk, it does not
+  remove it. Skill files are not checked: they are rules by design. Guardrails in the tools limit the damage, because
+  the model can only change validated fields.
 * The ticket panel has no authentication and sends no notifications; anyone with access to the app can change a ticket's status.
 * The contrast check supports 6-digit hex only.
 * For public deployment the app still needs HTTPS, authentication, security headers and persistent per-user storage
