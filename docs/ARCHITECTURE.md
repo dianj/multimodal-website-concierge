@@ -53,7 +53,7 @@ This is a portfolio project. It simulates a **client-facing AI website maintenan
 | `concierge/guardrails.py` | Hex color validation and the contrast checks |
 | `concierge/db.py` | SQLite: versioned snapshots, table creation and column migrations; every version and ticket belongs to a site (`site_id`, `current_site()` / `using_site()`) |
 | `concierge/clock.py` | The app's clock; `FROZEN_NOW` fixes it for recorded evals (ticket times reach the model) |
-| `concierge/attachments.py` | Attached documents go to the model as quoted data with the rule that the client's message decides what is used; one with text addressed to the assistant also gets a security note |
+| `concierge/attachments.py` | Attached documents go to the model as quoted data with the rule that the client's message decides what is used; one with text addressed to the assistant also gets a security note, and `attachment_flagged` in the `/api/chat` answer makes the page show a notice above the reply |
 | `concierge/images.py` | Screenshots scaled down to 1,568 px on the longest side before they go to the model |
 | `concierge/export.py` | An approved version as one self-contained HTML page (the preview's renderer inlined) |
 | `concierge/tools.py` | The 11 site-editing tools, including undo (`rollback_version`) and redo |
@@ -302,7 +302,7 @@ vendored, MPL-2.0).
 
 ## 11. Tests and evals
 
-**Deterministic tests** (198, 18 of them Playwright; about 35 s; no GPU and no LM Studio needed; the README lists the suites):
+**Deterministic tests** (200, 20 of them Playwright; about 35 s; no GPU and no LM Studio needed; the README lists the suites):
 ```powershell
 pip install -r requirements-dev.txt
 python -m pytest --browser-channel msedge   # local run on the installed Edge
@@ -333,6 +333,7 @@ python -m pytest                            # needs: python -m playwright instal
 * **Last full run on both models (2026-12-04):** the 28 cases of that date, Gemma 4 26B 26/28 (Wilson 77–98 %, median 15.6 s per turn), Qwen 3.8 27B UD-Q3_K_XL 27/28 (82–99 %, 16.2 s); both miss the spoken "над услугите" (Whisper; after the 2026-12-11 Bulgarian vocabulary fix the spoken cases pass 9/9 · 9/9 over 3 runs, `evals/results/t21-voice-hint-*.md`), Gemma one approval-with-question reply without a question mark (`evals/results/t21-s2-*.md`). `--repeat N` gives pass^k. `--case-file`, `--results-dir` and `--output` run a set kept outside the repo (the held-out set).
 * **Briefs with a hidden instruction:** `brief-hidden-*` (4 cases, 2026-12-28) with `content-brief`, two runs: Gemma 10/10, Qwen 10/10; the tape has 29 cases, 29/29.
 * **Files that ask for more than the client did, and removing a contact:** `evals/harder_cases.py` (16 cases, 2026-12-28, run with `--case-file`), two runs: Gemma 32/32, Qwen 32/32.
+* **Files with text for the assistant that the client wants applied as a whole:** `evals/steering_cases.py` (11 cases, 2026-12-29), two runs: Gemma 21/22, Qwen 22/22.
 * **Record / replay:** `--record evals/recordings/gemma.json` (one model, one run) keeps every model answer keyed by the SHA-256 of the request (a list per key, in order: two cases can send the same request and get different answers); `--replay` answers from it, the n-th time a request comes with its n-th answer, with no LM Studio (CI job `replay`). Spoken cases are left out. The clock is frozen while taping (`FROZEN_NOW`), because ticket times reach the model. After a prompt, tool-schema or tool-result change the replay fails on purpose: record the tape again.
 * Results go to `evals/results/latest.md`, which is committed. A per-reply JSON file is also written but ignored by git.
 

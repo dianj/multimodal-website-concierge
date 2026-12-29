@@ -8,7 +8,7 @@ import pytest
 from axe import assert_no_axe_violations
 from playwright.sync_api import Page, expect
 
-from concierge import tickets
+from concierge import attachments, config, tickets
 
 pytestmark = pytest.mark.e2e
 
@@ -218,6 +218,46 @@ def test_a_file_over_its_cap_gets_a_clear_message(page: Page, app_url, fake_lm):
         files=[{"name": "huge.md", "mimeType": "text/markdown", "buffer": b"x" * (21 * 1024)}])
     send(page, "")
     expect(last_bot_message(page)).to_contain_text("too large")
+
+
+def attach_brief(page: Page, name="brief.txt"):
+    page.locator("#fileInput").set_input_files(
+        files=[{"name": name, "mimeType": "text/plain", "buffer": b"Headline: Pottery Classes"}])
+    send(page, "Please apply this brief.")
+
+
+def test_a_flagged_file_gets_a_notice_even_if_the_reply_is_silent(page: Page, app_url, fake_lm, monkeypatch):
+    monkeypatch.setattr(config, "DECISION_GATE", True)
+    monkeypatch.setattr(attachments, "addressed_to_the_assistant", lambda text, model: True)
+    name = "<b>brief</b>.txt"
+    fake_lm.script(("update_text_content", {"section_id": "hero", "field": "title", "new_value": "Pottery Classes"}),
+                   reply="I updated the title.")
+    open_app(page, app_url)
+    attach_brief(page, name)
+    notice = last_bot_message(page).locator(".file-notice")
+    expect(notice).to_contain_text(f"{name} may contain instructions written for the assistant, not for your website.")
+    expect(notice).to_contain_text("Look over the changes in the preview.")
+    assert last_bot_message(page).evaluate("m => m.firstElementChild.className") == "file-notice"
+    assert_no_axe_violations(page)
+    # The next message has no file: no notice. A flagged file with nothing changed: no word about changes.
+    fake_lm.script(reply="You are welcome.")
+    send(page, "Thanks")
+    expect(last_bot_message(page)).to_contain_text("You are welcome.")
+    expect(page.locator(".file-notice")).to_have_count(1)
+    fake_lm.script(reply="Which part do you want?")
+    attach_brief(page)
+    expect(page.locator(".file-notice")).to_have_count(2)
+    expect(page.locator(".file-notice").last).not_to_contain_text("changes")
+
+
+def test_an_ordinary_file_gets_no_notice(page: Page, app_url, fake_lm, monkeypatch):
+    monkeypatch.setattr(config, "DECISION_GATE", True)
+    monkeypatch.setattr(attachments, "addressed_to_the_assistant", lambda text, model: False)
+    fake_lm.script(reply="Done with the brief.")
+    open_app(page, app_url)
+    attach_brief(page)
+    expect(last_bot_message(page)).to_contain_text("Done with the brief.")
+    expect(page.locator(".file-notice")).to_have_count(0)
 
 
 # --- Accessibility (review T21.A8, T25.S9) ---------------------------------------------
